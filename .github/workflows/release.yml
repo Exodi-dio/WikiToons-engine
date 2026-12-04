@@ -1,0 +1,44 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag
+        required: true
+        default: v0.1.0-alpha.1
+      title:
+        description: Release title
+        required: true
+        default: WikiToons 0.1.0 Alpha 1
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test and assemble
+        run: ./gradlew :core:test :app:assembleDebug --stacktrace
+      - name: Name APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk WikiToons-${{ inputs.tag }}-debug.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag }}
+          target_commitish: main
+          name: ${{ inputs.title }}
+          prerelease: true
+          body: |
+            Engine diagnostic prerelease.
+
+            Check MangaDex search, AniList enrichment, five-provider title resolution, chapter loading, normalization, and preferred-source selection.
+
+            Requires Android 8 or newer. This is a debug-signed engine test build, not the final reader interface.
+          files: WikiToons-${{ inputs.tag }}-debug.apk
