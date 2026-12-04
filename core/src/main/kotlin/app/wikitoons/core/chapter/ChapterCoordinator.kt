@@ -17,7 +17,11 @@ class ChapterCoordinator {
         } else {
             usable.maxWithOrNull(
                 compareBy<ProviderChapters> { it.chapters.size }
-                    .thenBy { it.chapters.maxOfOrNull { chapter -> chapter.publishedAt?.toEpochMilli() } ?: Long.MIN_VALUE }
+                    .thenBy { provider ->
+                        provider.chapters.maxOfOrNull { chapter ->
+                            chapter.publishedAt?.toEpochMilli() ?: Long.MIN_VALUE
+                        } ?: Long.MIN_VALUE
+                    }
                     .thenBy { ProviderPortfolio.get(it.providerId)?.priority ?: 0 },
             )!!
         }
