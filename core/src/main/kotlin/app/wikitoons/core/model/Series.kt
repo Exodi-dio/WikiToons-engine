@@ -66,6 +66,7 @@ data class ProviderSeries(
     val kind: SeriesKind = SeriesKind.UNKNOWN,
     val externalIds: Set<ExternalId> = emptySet(),
     val url: String,
+    val path: String = url,
 ) {
     val allTitles: Set<String>
         get() = alternativeTitles + title

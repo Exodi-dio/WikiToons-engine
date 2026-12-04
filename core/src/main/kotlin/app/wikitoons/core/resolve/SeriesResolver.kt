@@ -48,6 +48,8 @@ class SeriesResolver(
                     seriesId = series.id,
                     providerId = providerId,
                     providerSeriesId = best.candidate.providerSeriesId,
+                    providerPath = best.candidate.path,
+                    publicUrl = best.candidate.url,
                     confidence = best.confidence,
                     status = MappingStatus.AUTOMATIC,
                 )

@@ -10,6 +10,8 @@ data class ProviderMapping(
     val seriesId: String,
     val providerId: String,
     val providerSeriesId: String,
+    val providerPath: String = "",
+    val publicUrl: String = "",
     val confidence: Float,
     val status: MappingStatus,
 )

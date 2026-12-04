@@ -14,6 +14,16 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField(
+            "String",
+            "PARSERS_BUNDLE_URL",
+            "\"https://github.com/Kotatsu-Redo/kotatsu-parsers-redo/releases/download/parsers-bundle\"",
+        )
+        buildConfigField(
+            "String",
+            "PARSERS_BUNDLE_KEY",
+            "\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEA4WroqfxGfT+ObvS1ZrFVeTv3fV5kpS6j2CofE+USn0HsGaHAe0t70RdjBlNhOEDCyF8c/49w4S2IXQYpU5paA==\"",
+        )
     }
 
     buildFeatures {
@@ -38,18 +48,6 @@ android {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-        }
-        debug {
-            buildConfigField(
-                "String",
-                "PARSERS_BUNDLE_URL",
-                "\"https://github.com/Kotatsu-Redo/kotatsu-parsers-redo/releases/download/parsers-bundle\"",
-            )
-            buildConfigField(
-                "String",
-                "PARSERS_BUNDLE_KEY",
-                "\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEA4WroqfxGfT+ObvS1ZrFVeTv3fV5kpS6j2CofE+USn0HsGaHAe0t70RdjBlNhOEDCyF8c/49w4S2IXQYpU5paA==\"",
-            )
         }
     }
 }

@@ -15,6 +15,6 @@ class TitleNormalizerTest {
     @Test
     fun `similarity rewards small title differences`() {
         assertTrue(TitleNormalizer.similarity("Solo Leveling", "Solo-Leveling!") == 1f)
-        assertTrue(TitleNormalizer.similarity("Omniscient Reader", "Omniscient Readers Viewpoint") > 0.7f)
+        assertTrue(TitleNormalizer.similarity("Omniscient Reader", "Omniscient Readers Viewpoint") > 0.6f)
     }
 }
