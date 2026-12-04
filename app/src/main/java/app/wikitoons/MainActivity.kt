@@ -147,7 +147,7 @@ private fun FeedScreen(app: WikiToonsApplication, onOpen: (Series) -> Unit) {
         feed.take(12).forEach { item ->
             launch {
                 val enriched = app.catalog.enrich(item)
-                feed = app.deduplicate(feed.map { if (it.id == enriched.id) enriched else it })
+                feed = app.catalog.deduplicate(feed.map { if (it.id == enriched.id) enriched else it })
             }
         }
     }

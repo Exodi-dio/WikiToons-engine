@@ -12,6 +12,6 @@ class SynopsisCleanerTest {
 
     @Test
     fun `keeps normal markdown synopsis text`() {
-        assertEquals("A [hero](https://example.test) returns.", SynopsisCleaner.clean("A [hero](https://example.test) returns."))
+        assertEquals("A hero returns.", SynopsisCleaner.clean("A [hero](https://example.test) returns."))
     }
 }

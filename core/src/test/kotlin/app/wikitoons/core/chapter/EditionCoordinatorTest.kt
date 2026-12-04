@@ -6,6 +6,7 @@ import app.wikitoons.core.model.ProviderSeries
 import app.wikitoons.core.model.Series
 import app.wikitoons.core.provider.ProviderGateway
 import app.wikitoons.core.resolve.SeriesResolver
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
@@ -15,6 +16,7 @@ import org.junit.Test
 import java.math.BigDecimal
 
 class EditionCoordinatorTest {
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `chapter lists load concurrently and preferred source stays stable`() = runTest {
         val first = FakeGateway("ASURASCANS", 12)
