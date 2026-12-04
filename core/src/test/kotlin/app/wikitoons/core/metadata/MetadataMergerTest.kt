@@ -12,6 +12,15 @@ import org.junit.Test
 
 class MetadataMergerTest {
     @Test
+    fun `prefers the enriched english display title and keeps the original as an alias`() {
+        val primary = Series(id = "mangadex:abc", title = "Na Honjaman Level-Up")
+        val enrichment = Series(id = "anilist:42", title = "Solo Leveling")
+        val merged = MetadataMerger.merge(primary, enrichment)
+        assertEquals("Solo Leveling", merged.title)
+        assertTrue("Na Honjaman Level-Up" in merged.alternativeTitles)
+    }
+
+    @Test
     fun `keeps primary identity and enriches fields without averaging ratings`() {
         val mangaDex = Series(
             id = "mangadex:abc",

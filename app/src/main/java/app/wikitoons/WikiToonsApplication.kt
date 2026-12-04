@@ -8,6 +8,7 @@ import app.wikitoons.core.provider.ProviderGateway
 import app.wikitoons.core.resolve.SeriesResolver
 import app.wikitoons.provider.AppCookieJar
 import app.wikitoons.provider.KotatsuProviders
+import app.wikitoons.provider.ParserHeadersInterceptor
 import app.wikitoons.provider.WikiToonsLoaderContext
 import app.wikitoons.provider.bundle.ParsersUpdater
 import kotlinx.coroutines.CoroutineScope
@@ -28,8 +29,13 @@ class WikiToonsApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         val cookieJar = AppCookieJar()
-        val httpClient = OkHttpClient.Builder().cookieJar(cookieJar).build()
+        val headersInterceptor = ParserHeadersInterceptor()
+        val httpClient = OkHttpClient.Builder()
+            .cookieJar(cookieJar)
+            .addInterceptor(headersInterceptor)
+            .build()
         val loaderContext = WikiToonsLoaderContext(this, httpClient, cookieJar)
+        headersInterceptor.context = loaderContext
         gateways = KotatsuProviders(loaderContext).gateways()
         resolver = SeriesResolver(gateways)
         catalog = CatalogEngine(MangaDexClient(httpClient), AniListClient(httpClient))

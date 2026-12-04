@@ -2,9 +2,13 @@ package app.wikitoons.core.metadata
 
 import app.wikitoons.core.model.ContentRating
 import app.wikitoons.core.model.ExternalId
+import app.wikitoons.core.model.MetadataSource
+import app.wikitoons.core.model.Score
 import app.wikitoons.core.model.Series
 import app.wikitoons.core.model.SeriesKind
 import app.wikitoons.core.network.RateGate
+import app.wikitoons.core.provider.DiscoveryProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -19,7 +23,7 @@ import java.io.IOException
 class MangaDexClient(
     private val httpClient: OkHttpClient,
     private val baseUrl: String = "https://api.mangadex.org",
-) : MetadataProvider {
+) : MetadataProvider, DiscoveryProvider {
     private val json = Json { ignoreUnknownKeys = true }
     private val rateGate = RateGate(220)
 
@@ -30,6 +34,9 @@ class MangaDexClient(
             .addQueryParameter("includes[]", "cover_art")
             .addQueryParameter("order[relevance]", "desc")
             .apply {
+                listOf("ko", "zh", "zh-hk").forEach { addQueryParameter("originalLanguage[]", it) }
+            }
+            .apply {
                 val ratings = if (includeAdult) {
                     listOf("safe", "suggestive", "erotica", "pornographic")
                 } else {
@@ -39,7 +46,26 @@ class MangaDexClient(
             }
             .build()
         val response: MangaDexListResponse = get(url.toString())
-        return response.data.mapNotNull { it.toSeries() }
+        return withStatistics(response.data.mapNotNull { it.toSeries() })
+    }
+
+    override suspend fun popular(includeAdult: Boolean): List<Series> {
+        val url = "$baseUrl/manga".toHttpUrl().newBuilder()
+            .addQueryParameter("limit", "24")
+            .addQueryParameter("includes[]", "cover_art")
+            .addQueryParameter("order[followedCount]", "desc")
+            .apply {
+                listOf("ko", "zh", "zh-hk").forEach { addQueryParameter("originalLanguage[]", it) }
+                val ratings = if (includeAdult) {
+                    listOf("safe", "suggestive", "erotica", "pornographic")
+                } else {
+                    listOf("safe", "suggestive", "erotica")
+                }
+                ratings.forEach { addQueryParameter("contentRating[]", it) }
+            }
+            .build()
+        val response: MangaDexListResponse = get(url.toString())
+        return withStatistics(response.data.mapNotNull { it.toSeries() })
     }
 
     override suspend fun find(externalNamespace: String, externalId: String): Series? {
@@ -49,6 +75,28 @@ class MangaDexClient(
             .build()
         val response: MangaDexSingleResponse = get(url.toString())
         return response.data.toSeries()
+    }
+
+    private suspend fun withStatistics(series: List<Series>): List<Series> {
+        if (series.isEmpty()) return series
+        val url = "$baseUrl/statistics/manga".toHttpUrl().newBuilder().apply {
+            series.forEach { addQueryParameter("manga[]", it.externalId("mangadex")) }
+        }.build()
+        return try {
+            val response: MangaDexStatisticsResponse = get(url.toString())
+            series.map { item ->
+                val id = item.externalId("mangadex")
+                val statistics = response.statistics[id]
+                item.copy(
+                    score = statistics?.rating?.average?.let { Score(MetadataSource.MANGADEX, it, 10) },
+                    popularity = statistics?.follows,
+                )
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            series
+        }
     }
 
     private suspend inline fun <reified T> get(url: String): T {
@@ -72,13 +120,28 @@ private data class MangaDexListResponse(val data: List<MangaDexManga>)
 private data class MangaDexSingleResponse(val data: MangaDexManga)
 
 @Serializable
+private data class MangaDexStatisticsResponse(val statistics: Map<String, MangaStatistics>)
+
+@Serializable
+private data class MangaStatistics(
+    val rating: StatisticsRating? = null,
+    val follows: Long? = null,
+)
+
+@Serializable
+private data class StatisticsRating(val average: Float? = null)
+
+@Serializable
 private data class MangaDexManga(
     val id: String,
     val attributes: Attributes,
     val relationships: List<Relationship> = emptyList(),
 ) {
     fun toSeries(): Series? {
-        val title = attributes.title["en"] ?: attributes.title.values.firstOrNull() ?: return null
+        val title = attributes.title["en"]
+            ?: attributes.altTitles.firstNotNullOfOrNull { it["en"] }
+            ?: attributes.title.values.firstOrNull()
+            ?: return null
         val ids = buildSet {
             add(ExternalId("mangadex", id))
             attributes.links["al"]?.let { add(ExternalId("anilist", it)) }

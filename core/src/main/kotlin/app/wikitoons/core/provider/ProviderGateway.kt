@@ -4,6 +4,10 @@ import app.wikitoons.core.model.Chapter
 import app.wikitoons.core.model.ProviderMapping
 import app.wikitoons.core.model.ProviderSeries
 
+interface DiscoveryProvider {
+    suspend fun popular(includeAdult: Boolean): List<app.wikitoons.core.model.Series>
+}
+
 interface ProviderGateway {
     val providerId: String
 

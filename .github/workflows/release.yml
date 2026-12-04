@@ -36,9 +36,9 @@ jobs:
           name: ${{ inputs.title }}
           prerelease: true
           body: |
-            Engine diagnostic prerelease.
+            Early visual feed prerelease.
 
-            Check MangaDex search, AniList enrichment, five-provider title resolution, chapter loading, normalization, and preferred-source selection.
+            Browse popular manhwa and manhua with covers and ratings, search the catalog, view enriched title details, and check chapter availability.
 
-            Requires Android 8 or newer. This is a debug-signed engine test build, not the final reader interface.
+            Requires Android 8 or newer. This is a debug-signed test build; chapter reading is not included yet.
           files: WikiToons-${{ inputs.tag }}-debug.apk

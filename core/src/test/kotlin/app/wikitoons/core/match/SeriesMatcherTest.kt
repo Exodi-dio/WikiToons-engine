@@ -30,8 +30,13 @@ class SeriesMatcherTest {
     }
 
     @Test
-    fun `title alone waits for review`() {
-        assertEquals(MatchDecision.REVIEW, matcher.assess(series, candidate()).decision)
+    fun `exact title can match automatically`() {
+        assertEquals(MatchDecision.AUTOMATIC, matcher.assess(series, candidate()).decision)
+    }
+
+    @Test
+    fun `exact title with a conflicting year waits for review`() {
+        assertEquals(MatchDecision.REVIEW, matcher.assess(series, candidate(year = 1998)).decision)
     }
 
     @Test

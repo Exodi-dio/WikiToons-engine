@@ -31,13 +31,17 @@ class SeriesMatcher {
         }
 
         var confidence = when {
-            exactTitle -> 0.86f
+            exactTitle -> 0.94f
             titleSimilarity >= 0.94f -> 0.68f
             else -> titleSimilarity * 0.55f
         }
-        if (series.year != null && series.year == candidate.year) confidence += 0.08f
-        if (sharedAuthor(series.authors, candidate.authors)) confidence += 0.08f
-        if (series.kind != SeriesKind.UNKNOWN && series.kind == candidate.kind) confidence += 0.04f
+        val yearConflicts = series.year != null && candidate.year != null && series.year != candidate.year
+        val authorConflicts = series.authors.isNotEmpty() && candidate.authors.isNotEmpty() &&
+            !sharedAuthor(series.authors, candidate.authors)
+        if (series.year != null && series.year == candidate.year) confidence += 0.04f
+        if (sharedAuthor(series.authors, candidate.authors)) confidence += 0.04f
+        if (series.kind != SeriesKind.UNKNOWN && series.kind == candidate.kind) confidence += 0.02f
+        if (yearConflicts || authorConflicts) confidence = confidence.coerceAtMost(0.89f)
 
         confidence = confidence.coerceAtMost(0.99f)
         val decision = when {

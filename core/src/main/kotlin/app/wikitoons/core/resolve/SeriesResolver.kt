@@ -16,6 +16,13 @@ data class ResolutionResult(
     val mappings: List<ProviderMapping>,
     val review: List<MatchAssessment>,
     val failedProviders: Set<String>,
+    val providerErrors: Map<String, String> = emptyMap(),
+)
+
+private data class SearchOutcome(
+    val assessments: List<MatchAssessment>,
+    val providerId: String? = null,
+    val error: String? = null,
 )
 
 class SeriesResolver(
@@ -28,17 +35,22 @@ class SeriesResolver(
         val results = gateways.map { gateway ->
             async {
                 try {
-                    gateway.search(series.title).map { matcher.assess(series, it) } to null
+                    SearchOutcome(gateway.search(series.title).map { matcher.assess(series, it) })
                 } catch (error: CancellationException) {
                     throw error
-                } catch (_: Exception) {
-                    emptyList<MatchAssessment>() to gateway.providerId
+                } catch (error: Exception) {
+                    SearchOutcome(
+                        assessments = emptyList(),
+                        providerId = gateway.providerId,
+                        error = error.message?.lineSequence()?.first()?.take(180) ?: error.javaClass.simpleName,
+                    )
                 }
             }
         }.map { it.await() }
 
-        val assessments = results.flatMap { it.first }
-        val failures = results.mapNotNullTo(HashSet()) { it.second }
+        val assessments = results.flatMap { it.assessments }
+        val failures = results.filter { it.providerId != null }
+            .associate { it.providerId!! to it.error.orEmpty() }
         val automatic = assessments.filter { it.decision == MatchDecision.AUTOMATIC }
             .groupBy { it.candidate.providerId }
             .mapNotNull { (providerId, matches) ->
@@ -57,7 +69,8 @@ class SeriesResolver(
         ResolutionResult(
             mappings = automatic,
             review = assessments.filter { it.decision == MatchDecision.REVIEW },
-            failedProviders = failures,
+            failedProviders = failures.keys,
+            providerErrors = failures,
         )
     }
 }
