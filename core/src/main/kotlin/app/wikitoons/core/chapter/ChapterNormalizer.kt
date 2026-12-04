@@ -1,5 +1,6 @@
 package app.wikitoons.core.chapter
 
+import app.wikitoons.core.match.TitleNormalizer
 import app.wikitoons.core.model.Chapter
 import java.math.BigDecimal
 
@@ -13,8 +14,9 @@ object ChapterNormalizer {
         }
         return normalized
             .distinctBy { chapter ->
-                chapter.number?.let { "${chapter.volume}:${it.stripTrailingZeros().toPlainString()}" }
-                    ?: "unnumbered:${chapter.id}"
+                chapter.number?.let {
+                    "${chapter.volume}:${it.stripTrailingZeros().toPlainString()}:${TitleNormalizer.normalize(chapter.title)}"
+                } ?: "unnumbered:${chapter.id}"
             }
             .sortedWith(
                 compareBy<Chapter, BigDecimal?>(nullsLast()) { it.number }

@@ -1,11 +1,13 @@
 package app.wikitoons
 
 import android.app.Application
+import app.wikitoons.core.chapter.EditionCoordinator
 import app.wikitoons.core.metadata.AniListClient
 import app.wikitoons.core.metadata.CatalogEngine
 import app.wikitoons.core.metadata.MangaDexClient
 import app.wikitoons.core.provider.ProviderGateway
 import app.wikitoons.core.resolve.SeriesResolver
+import app.wikitoons.data.JsonCatalogCache
 import app.wikitoons.provider.AppCookieJar
 import app.wikitoons.provider.KotatsuProviders
 import app.wikitoons.provider.ParserHeadersInterceptor
@@ -23,6 +25,8 @@ class WikiToonsApplication : Application() {
         private set
     lateinit var resolver: SeriesResolver
         private set
+    lateinit var editions: EditionCoordinator
+        private set
     lateinit var gateways: List<ProviderGateway>
         private set
 
@@ -37,8 +41,10 @@ class WikiToonsApplication : Application() {
         val loaderContext = WikiToonsLoaderContext(this, httpClient, cookieJar)
         headersInterceptor.context = loaderContext
         gateways = KotatsuProviders(loaderContext).gateways()
-        resolver = SeriesResolver(gateways)
-        catalog = CatalogEngine(MangaDexClient(httpClient), AniListClient(httpClient))
+        val cache = JsonCatalogCache(this)
+        resolver = SeriesResolver(gateways, cache = cache)
+        editions = EditionCoordinator(gateways, resolver)
+        catalog = CatalogEngine(MangaDexClient(httpClient), AniListClient(httpClient), cache)
         ParsersUpdater(this, httpClient, applicationScope).start()
     }
 }

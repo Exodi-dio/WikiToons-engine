@@ -5,6 +5,7 @@ import app.wikitoons.core.model.ContentRating
 enum class Coverage {
     ACTION,
     ROMANCE,
+    GENERAL_MANHWA,
     GENERAL_MANHUA,
     ADULT,
 }
@@ -32,6 +33,20 @@ object ProviderPortfolio {
             coverage = setOf(Coverage.ACTION),
             defaultContentRating = ContentRating.MATURE,
             priority = 95,
+        ),
+        ProviderDefinition(
+            id = "VORTEXSCANS",
+            displayName = "VortexScans",
+            coverage = setOf(Coverage.GENERAL_MANHWA, Coverage.ACTION),
+            defaultContentRating = ContentRating.MATURE,
+            priority = 92,
+        ),
+        ProviderDefinition(
+            id = "VIOLETSCANS",
+            displayName = "VioletScans",
+            coverage = setOf(Coverage.ROMANCE),
+            defaultContentRating = ContentRating.GENERAL,
+            priority = 88,
         ),
         ProviderDefinition(
             id = "TOPMANHUA",

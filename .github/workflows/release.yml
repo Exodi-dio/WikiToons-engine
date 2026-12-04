@@ -36,9 +36,9 @@ jobs:
           name: ${{ inputs.title }}
           prerelease: true
           body: |
-            Early visual feed prerelease.
+            Engine refinement prerelease.
 
-            Browse popular manhwa and manhua with covers and ratings, search the catalog, view enriched title details, and check chapter availability.
+            Adds seven curated providers, canonical deduplication, cleaner synopses, consistent 10-point ratings, better chapter retention, persistent caching, search-as-you-type, and concurrent chapter loading.
 
             Requires Android 8 or newer. This is a debug-signed test build; chapter reading is not included yet.
           files: WikiToons-${{ inputs.tag }}-debug.apk

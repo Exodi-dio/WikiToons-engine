@@ -31,7 +31,10 @@ data class Score(
     val source: MetadataSource,
     val value: Float,
     val maximum: Int,
-)
+) {
+    val tenPoint: Float
+        get() = (value * 10f / maximum).coerceIn(0f, 10f)
+}
 
 data class Series(
     val id: String,
@@ -47,6 +50,7 @@ data class Series(
     val externalIds: Set<ExternalId> = emptySet(),
     val score: Score? = null,
     val popularity: Long? = null,
+    val rank: Int? = null,
 ) {
     val allTitles: Set<String>
         get() = alternativeTitles + title

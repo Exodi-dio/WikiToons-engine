@@ -174,9 +174,4 @@ private data class CoverImage(
 @Serializable
 private data class StartDate(val year: Int? = null)
 
-private fun String.cleanDescription(): String = replace(Regex("<br\\s*/?>"), "\n")
-    .replace(Regex("<[^>]+>"), "")
-    .replace("&quot;", "\"")
-    .replace("&#039;", "'")
-    .replace("&amp;", "&")
-    .trim()
+private fun String.cleanDescription(): String = SynopsisCleaner.clean(this)

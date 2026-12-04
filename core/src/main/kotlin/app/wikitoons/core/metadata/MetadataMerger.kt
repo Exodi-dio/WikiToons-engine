@@ -9,8 +9,8 @@ object MetadataMerger {
         return primary.copy(
             title = displayTitle,
             alternativeTitles = (primary.allTitles + enrichment.allTitles) - displayTitle,
-            synopsis = primary.synopsis?.takeIf { it.isNotBlank() } ?: enrichment.synopsis,
-            coverUrl = primary.coverUrl ?: enrichment.coverUrl,
+            synopsis = enrichment.synopsis?.takeIf { it.isNotBlank() } ?: primary.synopsis,
+            coverUrl = enrichment.coverUrl ?: primary.coverUrl,
             kind = primary.kind.takeIf { it != SeriesKind.UNKNOWN } ?: enrichment.kind,
             contentRating = maxOf(primary.contentRating, enrichment.contentRating),
             genres = primary.genres + enrichment.genres,

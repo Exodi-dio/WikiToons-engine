@@ -28,10 +28,16 @@ private data class SearchOutcome(
 class SeriesResolver(
     gateways: List<ProviderGateway>,
     private val matcher: SeriesMatcher = SeriesMatcher(),
+    private val cache: MappingCache? = null,
 ) {
     private val gateways = gateways.filter { ProviderPortfolio.isAllowed(it.providerId) }
 
-    suspend fun resolve(series: Series): ResolutionResult = coroutineScope {
+    suspend fun resolve(series: Series, forceRefresh: Boolean = false): ResolutionResult = coroutineScope {
+        if (!forceRefresh) {
+            cache?.read(series.id, MAPPING_CACHE_MS)?.takeIf { it.isNotEmpty() }?.let { cached ->
+                return@coroutineScope ResolutionResult(cached, emptyList(), emptySet())
+            }
+        }
         val results = gateways.map { gateway ->
             async {
                 try {
@@ -66,11 +72,16 @@ class SeriesResolver(
                     status = MappingStatus.AUTOMATIC,
                 )
             }
+        if (automatic.isNotEmpty()) cache?.write(series.id, automatic)
         ResolutionResult(
             mappings = automatic,
             review = assessments.filter { it.decision == MatchDecision.REVIEW },
             failedProviders = failures.keys,
             providerErrors = failures,
         )
+    }
+
+    private companion object {
+        const val MAPPING_CACHE_MS = 7 * 24 * 60 * 60 * 1000L
     }
 }

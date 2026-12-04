@@ -46,16 +46,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.wikitoons.core.chapter.ChapterCoordinator
 import app.wikitoons.core.model.ChapterSelection
 import app.wikitoons.core.model.MetadataSource
-import app.wikitoons.core.model.ProviderChapters
 import app.wikitoons.core.model.Series
-import app.wikitoons.core.provider.ProviderPortfolio
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.time.Instant
 
 private val DarkColors = darkColorScheme(
     primary = Color(0xFFF4B8C9),
@@ -125,11 +122,32 @@ private fun FeedScreen(app: WikiToonsApplication, onOpen: (Series) -> Unit) {
         }
     }
 
+    LaunchedEffect(query) {
+        delay(400)
+        if (query.trim().length >= 2) {
+            busy = true
+            try {
+                feed = app.catalog.search(query.trim(), includeAdult = true)
+                searching = true
+                message = null
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                message = error.message ?: "Search failed"
+            } finally {
+                busy = false
+            }
+        } else if (query.isBlank() && searching) {
+            feed = app.catalog.popular(includeAdult = false)
+            searching = false
+        }
+    }
+
     LaunchedEffect(feed.map { it.id }) {
         feed.take(12).forEach { item ->
             launch {
                 val enriched = app.catalog.enrich(item)
-                feed = feed.map { if (it.id == enriched.id) enriched else it }
+                feed = app.deduplicate(feed.map { if (it.id == enriched.id) enriched else it })
             }
         }
     }
@@ -221,7 +239,8 @@ private fun SeriesCard(series: Series, modifier: Modifier, onClick: () -> Unit) 
         )
         Text(
             buildString {
-                series.score?.let { append("★ ${"%.1f".format(it.value)}  ") }
+                series.rank?.let { append("#$it Popular  ") }
+                series.score?.let { append("★ ${"%.1f".format(it.tenPoint)}  ") }
                 append(series.genres.take(2).joinToString(" · ").ifEmpty { series.kind.name })
             },
             color = Color(0xFFB8B3BA),
@@ -246,26 +265,11 @@ private fun DetailScreen(app: WikiToonsApplication, original: Series, onBack: ()
         selection = null
         try {
             series = app.catalog.enrich(series)
-            val resolution = app.resolver.resolve(series)
-            resolution.providerErrors.forEach { (provider, reason) ->
+            val edition = app.editions.load(series)
+            edition.providerErrors.forEach { (provider, reason) ->
                 Log.w("WikiToons", "$provider: $reason")
             }
-            val chapterLists = resolution.mappings.mapNotNull { mapping ->
-                val gateway = app.gateways.firstOrNull { it.providerId == mapping.providerId }
-                    ?: return@mapNotNull null
-                try {
-                    ProviderChapters(mapping.providerId, gateway.chapters(mapping), checkedAt = Instant.now())
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (chapterError: Exception) {
-                    Log.w("WikiToons", "${mapping.providerId} chapters: ${chapterError.message}")
-                    null
-                }
-            }
-            val preferred = resolution.mappings.maxByOrNull {
-                ProviderPortfolio.get(it.providerId)?.priority ?: 0
-            }?.providerId
-            selection = ChapterCoordinator().select(preferred, chapterLists)
+            selection = edition.selection
             if (selection == null) error = "No chapters are available yet"
         } catch (error: CancellationException) {
             throw error
@@ -289,8 +293,9 @@ private fun DetailScreen(app: WikiToonsApplication, original: Series, onBack: ()
             buildString {
                 series.score?.let {
                     val source = if (it.source == MetadataSource.ANILIST) "AniList" else "MangaDex"
-                    append("★ ${"%.1f".format(it.value)}/${it.maximum} · $source   ")
+                    append("★ ${"%.1f".format(it.tenPoint)}/10 · $source   ")
                 }
+                series.rank?.let { append("#$it Popular   ") }
                 append(series.kind.name)
                 series.year?.let { append(" · $it") }
             },

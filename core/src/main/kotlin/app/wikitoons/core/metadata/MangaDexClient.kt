@@ -154,7 +154,7 @@ private data class MangaDexManga(
             id = "mangadex:$id",
             title = title,
             alternativeTitles = attributes.altTitles.flatMap { it.values }.toSet() - title,
-            synopsis = attributes.description["en"],
+            synopsis = attributes.description["en"]?.let(SynopsisCleaner::clean)?.takeIf { it.isNotBlank() },
             coverUrl = cover,
             kind = when (attributes.originalLanguage?.lowercase()) {
                 "ko" -> SeriesKind.MANHWA
