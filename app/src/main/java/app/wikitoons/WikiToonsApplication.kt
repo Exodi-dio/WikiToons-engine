@@ -1,6 +1,14 @@
 package app.wikitoons
 
 import android.app.Application
+import app.wikitoons.core.metadata.AniListClient
+import app.wikitoons.core.metadata.CatalogEngine
+import app.wikitoons.core.metadata.MangaDexClient
+import app.wikitoons.core.provider.ProviderGateway
+import app.wikitoons.core.resolve.SeriesResolver
+import app.wikitoons.provider.AppCookieJar
+import app.wikitoons.provider.KotatsuProviders
+import app.wikitoons.provider.WikiToonsLoaderContext
 import app.wikitoons.provider.bundle.ParsersUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -10,8 +18,21 @@ import okhttp3.OkHttpClient
 class WikiToonsApplication : Application() {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    lateinit var catalog: CatalogEngine
+        private set
+    lateinit var resolver: SeriesResolver
+        private set
+    lateinit var gateways: List<ProviderGateway>
+        private set
+
     override fun onCreate() {
         super.onCreate()
-        ParsersUpdater(this, OkHttpClient(), applicationScope).start()
+        val cookieJar = AppCookieJar()
+        val httpClient = OkHttpClient.Builder().cookieJar(cookieJar).build()
+        val loaderContext = WikiToonsLoaderContext(this, httpClient, cookieJar)
+        gateways = KotatsuProviders(loaderContext).gateways()
+        resolver = SeriesResolver(gateways)
+        catalog = CatalogEngine(MangaDexClient(httpClient), AniListClient(httpClient))
+        ParsersUpdater(this, httpClient, applicationScope).start()
     }
 }

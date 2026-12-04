@@ -7,6 +7,8 @@ import app.wikitoons.core.model.Score
 import app.wikitoons.core.model.Series
 import app.wikitoons.core.model.SeriesKind
 import app.wikitoons.core.network.RateGate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -55,12 +57,14 @@ class AniListClient(
             .header("User-Agent", "WikiToons/0.1 Android")
             .post(payload.toRequestBody("application/json".toMediaType()))
             .build()
-        return httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                val retryAfter = response.header("Retry-After")
-                throw IOException("AniList returned HTTP ${response.code}; retry after $retryAfter")
+        return withContext(Dispatchers.IO) {
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    val retryAfter = response.header("Retry-After")
+                    throw IOException("AniList returned HTTP ${response.code}; retry after $retryAfter")
+                }
+                json.decodeFromString(response.body.string())
             }
-            json.decodeFromString(response.body.string())
         }
     }
 }

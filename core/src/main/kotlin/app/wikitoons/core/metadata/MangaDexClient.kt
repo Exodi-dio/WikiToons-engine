@@ -5,6 +5,8 @@ import app.wikitoons.core.model.ExternalId
 import app.wikitoons.core.model.Series
 import app.wikitoons.core.model.SeriesKind
 import app.wikitoons.core.network.RateGate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
@@ -54,9 +56,11 @@ class MangaDexClient(
         val request = Request.Builder().url(url)
             .header("User-Agent", "WikiToons/0.1 Android")
             .build()
-        return httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("MangaDex returned HTTP ${response.code}")
-            json.decodeFromString<T>(response.body.string())
+        return withContext(Dispatchers.IO) {
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) throw IOException("MangaDex returned HTTP ${response.code}")
+                json.decodeFromString<T>(response.body.string())
+            }
         }
     }
 }
