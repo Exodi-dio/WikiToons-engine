@@ -7,6 +7,7 @@ import app.wikitoons.core.model.Score
 import app.wikitoons.core.model.Series
 import app.wikitoons.core.model.SeriesKind
 import app.wikitoons.core.network.RateGate
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -106,13 +107,13 @@ private data class GraphQlRequest(
 private data class GraphQlResponse<T>(val data: T? = null)
 
 @Serializable
-private data class SearchData(val page: Page)
+private data class SearchData(@SerialName("Page") val page: Page)
 
 @Serializable
 private data class Page(val media: List<AniListMedia> = emptyList())
 
 @Serializable
-private data class MediaData(val media: AniListMedia? = null)
+private data class MediaData(@SerialName("Media") val media: AniListMedia? = null)
 
 @Serializable
 private data class AniListMedia(
