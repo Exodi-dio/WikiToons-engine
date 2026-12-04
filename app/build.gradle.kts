@@ -54,6 +54,8 @@ android {
 
 dependencies {
     implementation(project(":core"))
+    implementation("com.squareup.okhttp3:okhttp:5.3.2")
+    implementation("com.squareup.okio:okio:3.17.0")
     implementation("com.github.clquwu:kotatsu-parsers-redo:3432a85ac0") {
         exclude(group = "org.json", module = "json")
     }
