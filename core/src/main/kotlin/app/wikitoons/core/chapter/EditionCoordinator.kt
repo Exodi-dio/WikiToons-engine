@@ -39,6 +39,12 @@ class EditionCoordinator(
         result
     }
 
+    suspend fun artwork(series: Series): String? = locks.getOrPut(series.id) { Mutex() }.withLock {
+        val resolution = resolver.resolve(series)
+        resolution.mappings.sortedByDescending { ProviderPortfolio.get(it.providerId)?.priority ?: 0 }
+            .firstNotNullOfOrNull { it.coverUrl }
+    }
+
     private suspend fun loadOnce(series: Series, forceRefresh: Boolean): EditionResult = coroutineScope {
         val resolution = resolver.resolve(series, forceRefresh)
         val outcomes = resolution.mappings.map { mapping ->

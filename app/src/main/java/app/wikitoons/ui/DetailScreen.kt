@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.sp
 import app.wikitoons.WikiToonsApplication
 import app.wikitoons.core.model.ChapterSelection
 import app.wikitoons.core.model.Series
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 
 @Composable
@@ -91,11 +90,9 @@ fun DetailScreen(app: WikiToonsApplication, original: Series, onBack: () -> Unit
             )
         }
         Row(modifier = Modifier.padding(top = 18.dp)) {
-            AsyncImage(
-                model = series.coverUrl,
-                contentDescription = series.title,
-                modifier = Modifier.width(126.dp).height(184.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFFE7E3E8)),
-                contentScale = ContentScale.Crop,
+            ProviderCover(
+                series = series,
+                modifier = Modifier.width(126.dp).height(184.dp).clip(RoundedCornerShape(20.dp)),
             )
             Column(modifier = Modifier.padding(start = 16.dp).weight(1f)) {
                 Text(series.title, color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -106,15 +103,18 @@ fun DetailScreen(app: WikiToonsApplication, original: Series, onBack: () -> Unit
                     InfoPill(series.kind.name, SoftCyan, MutedInk)
                 }
                 series.rank?.let {
-                    Text("#$it in popularity", modifier = Modifier.padding(top = 8.dp), color = MutedInk, fontSize = 12.sp)
+                    Box(modifier = Modifier.padding(top = 8.dp)) {
+                        InfoPill("#$it Popular", Ink, Color.White)
+                    }
                 }
                 val creators = series.artists.ifEmpty { series.authors }
                 if (creators.isNotEmpty()) {
                     Text(
                         creators.take(2).joinToString(" · "),
                         modifier = Modifier.padding(top = 8.dp),
-                        color = MutedInk,
-                        fontSize = 12.sp,
+                        color = Ink.copy(alpha = 0.8f),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -123,8 +123,9 @@ fun DetailScreen(app: WikiToonsApplication, original: Series, onBack: () -> Unit
                     Text(
                         listOfNotNull(series.status, series.year?.toString()).joinToString(" · "),
                         modifier = Modifier.padding(top = 6.dp),
-                        color = MutedInk,
-                        fontSize = 12.sp,
+                        color = Ink.copy(alpha = 0.75f),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
                     )
                 }
             }

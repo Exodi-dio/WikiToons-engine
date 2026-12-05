@@ -1,0 +1,42 @@
+package app.wikitoons.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import app.wikitoons.core.model.Series
+import coil3.compose.AsyncImage
+
+@Composable
+fun ProviderCover(series: Series, modifier: Modifier) {
+    if (series.coverLocked && series.coverUrl != null) {
+        AsyncImage(
+            model = series.coverUrl,
+            contentDescription = series.title,
+            modifier = modifier,
+            contentScale = ContentScale.Crop,
+        )
+    } else {
+        Box(
+            modifier = modifier.background(
+                Brush.linearGradient(listOf(Color(0xFFF4E4EA), Color(0xFFE1F1F4))),
+            ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "WT",
+                color = Color(0xFF736B73),
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+            )
+        }
+    }
+}

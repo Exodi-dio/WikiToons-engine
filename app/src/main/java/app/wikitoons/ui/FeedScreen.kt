@@ -38,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -48,7 +47,6 @@ import androidx.compose.ui.unit.sp
 import app.wikitoons.WikiToonsApplication
 import app.wikitoons.core.model.Series
 import app.wikitoons.core.model.SeriesKind
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -73,6 +71,7 @@ fun FeedScreen(app: WikiToonsApplication, onOpen: (Series) -> Unit) {
     var searching by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf(KindFilter.ALL) }
     var message by remember { mutableStateOf<String?>(null) }
+    var availabilityPending by remember { mutableStateOf<Set<String>>(emptySet()) }
     val preferences = remember { app.getSharedPreferences("reader", 0) }
     var adultMode by remember { mutableStateOf(preferences.getBoolean("adult_mode", false)) }
 
@@ -81,10 +80,18 @@ fun FeedScreen(app: WikiToonsApplication, onOpen: (Series) -> Unit) {
         focusManager.clearFocus()
         busy = true
         message = null
+        availabilityPending = emptySet()
+        if (search) {
+            searching = true
+            feed = emptyList()
+            availabilityPending = emptySet()
+        }
         scope.launch {
             try {
-                feed = (if (search) app.catalog.search(query.trim(), includeAdult = adultMode, adultOnly = adultMode)
+                val results = (if (search) app.catalog.search(query.trim(), includeAdult = adultMode, adultOnly = adultMode)
                 else app.catalog.popular(includeAdult = adultMode)).filterNot { app.availability.isHidden(it.id) }
+                if (search) availabilityPending = results.mapTo(HashSet()) { it.id }
+                feed = results
                 searching = search
                 filter = KindFilter.ALL
             } catch (error: CancellationException) {
@@ -101,6 +108,7 @@ fun FeedScreen(app: WikiToonsApplication, onOpen: (Series) -> Unit) {
         preferences.edit().putBoolean("adult_mode", adultMode).apply()
         query = ""
         searching = false
+        availabilityPending = emptySet()
         filter = KindFilter.ALL
         busy = true
         try {
@@ -113,13 +121,21 @@ fun FeedScreen(app: WikiToonsApplication, onOpen: (Series) -> Unit) {
     }
 
     LaunchedEffect(query) {
+        if (query.trim().length >= 2) {
+            searching = true
+            feed = emptyList()
+            availabilityPending = emptySet()
+            busy = true
+        }
         delay(400)
         when {
             query.trim().length >= 2 -> {
                 busy = true
                 try {
-                    feed = app.catalog.search(query.trim(), includeAdult = adultMode, adultOnly = adultMode)
+                    val results = app.catalog.search(query.trim(), includeAdult = adultMode, adultOnly = adultMode)
                         .filterNot { app.availability.isHidden(it.id) }
+                    availabilityPending = results.mapTo(HashSet()) { it.id }
+                    feed = results
                     searching = true
                     filter = KindFilter.ALL
                     message = null
@@ -131,7 +147,14 @@ fun FeedScreen(app: WikiToonsApplication, onOpen: (Series) -> Unit) {
                     busy = false
                 }
             }
+            query.trim().length == 1 -> {
+                feed = emptyList()
+                availabilityPending = emptySet()
+                searching = true
+                busy = false
+            }
             query.isBlank() && searching -> {
+                availabilityPending = emptySet()
                 feed = app.catalog.popular(includeAdult = adultMode).filterNot { app.availability.isHidden(it.id) }
                 searching = false
                 filter = KindFilter.ALL
@@ -154,28 +177,41 @@ fun FeedScreen(app: WikiToonsApplication, onOpen: (Series) -> Unit) {
     }
 
     LaunchedEffect(feed.map { it.id }) {
-        val prefetched = feed.take(4).map { item ->
-            async {
-                try {
-                    val edition = app.editions.load(item)
-                    val covered = edition.coverUrl?.let { app.catalog.lockCover(item, it) } ?: item
-                    val hide = edition.selection == null && edition.mappingsFound == 0 && edition.providerErrors.isEmpty()
-                    covered to hide
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (_: Exception) {
-                    item to false
+        feed.chunked(4).forEachIndexed { batchIndex, batch ->
+            if (batch.isEmpty()) return@forEachIndexed
+            val fullEdition = searching || batchIndex == 0
+            val prefetched = batch.map { item ->
+                async {
+                    try {
+                        if (fullEdition) {
+                            val edition = app.editions.load(item)
+                            val covered = edition.coverUrl?.let { app.catalog.lockCover(item, it) } ?: item
+                            val hide = edition.selection == null && edition.mappingsFound == 0 && edition.providerErrors.isEmpty()
+                            covered to hide
+                        } else {
+                            val artwork = app.editions.artwork(item)
+                            val covered = artwork?.let { app.catalog.lockCover(item, it) } ?: item
+                            covered to false
+                        }
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        item to false
+                    }
                 }
+            }.awaitAll()
+            prefetched.filter { it.second }.forEach { app.availability.hide(it.first.id) }
+            feed = feed.mapNotNull { current ->
+                if (prefetched.any { it.first.id == current.id && it.second }) return@mapNotNull null
+                prefetched.firstOrNull { it.first.id == current.id }?.first ?: current
             }
-        }.awaitAll()
-        prefetched.filter { it.second }.forEach { app.availability.hide(it.first.id) }
-        feed = feed.mapNotNull { current ->
-            if (prefetched.any { it.first.id == current.id && it.second }) return@mapNotNull null
-            prefetched.firstOrNull { it.first.id == current.id }?.first ?: current
+            availabilityPending = availabilityPending - batch.mapTo(HashSet()) { it.id }
         }
     }
 
-    val visible = feed.filter { filter.kind == null || it.kind == filter.kind }
+    val visible = feed.filter {
+        (filter.kind == null || it.kind == filter.kind) && (!searching || it.id !in availabilityPending)
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(Canvas).padding(horizontal = 18.dp),
@@ -285,7 +321,15 @@ fun FeedScreen(app: WikiToonsApplication, onOpen: (Series) -> Unit) {
                 }
             }
         }
-        if (!busy && visible.isEmpty()) {
+        if (availabilityPending.isNotEmpty()) {
+            item {
+                Row(modifier = Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Text("Checking chapter availability…", modifier = Modifier.padding(start = 10.dp), color = MutedInk, fontSize = 13.sp)
+                }
+            }
+        }
+        if (!busy && visible.isEmpty() && availabilityPending.isEmpty()) {
             item {
                 Column(modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("No titles found", fontWeight = FontWeight.SemiBold, color = Ink)
@@ -398,10 +442,5 @@ private fun SearchResultCard(series: Series, onClick: () -> Unit) {
 
 @Composable
 private fun Cover(series: Series, modifier: Modifier) {
-    AsyncImage(
-        model = series.coverUrl,
-        contentDescription = series.title,
-        modifier = modifier.background(Color(0xFFE7E3E8)),
-        contentScale = ContentScale.Crop,
-    )
+    ProviderCover(series, modifier)
 }
