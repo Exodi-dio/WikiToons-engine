@@ -36,9 +36,9 @@ jobs:
           name: ${{ inputs.title }}
           prerelease: true
           body: |
-            Adult catalog and engine cleanup prerelease.
+            Adult provider and metadata prerelease.
 
-            Extends metadata harmonization to adult titles, fixes Toonily adult filtering, restores false-negative entries, and reduces background enrichment work.
+            Adds Hentai20, Manhwa18.cc, and HentaiWebtoon, removes adult rankings, integrates MangaUpdates with original-size covers and Bayesian ratings, and retries previously unavailable adult entries.
 
             Requires Android 8 or newer. This is a debug-signed test build; chapter reading is not included yet.
           files: WikiToons-${{ inputs.tag }}-debug.apk

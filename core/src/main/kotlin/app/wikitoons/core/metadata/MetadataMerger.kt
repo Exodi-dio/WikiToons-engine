@@ -1,5 +1,6 @@
 package app.wikitoons.core.metadata
 
+import app.wikitoons.core.model.ContentRating
 import app.wikitoons.core.model.Series
 import app.wikitoons.core.model.SeriesKind
 
@@ -10,7 +11,11 @@ object MetadataMerger {
             title = displayTitle,
             alternativeTitles = (primary.allTitles + enrichment.allTitles) - displayTitle,
             synopsis = enrichment.synopsis?.takeIf { it.isNotBlank() } ?: primary.synopsis,
-            coverUrl = primary.coverUrl ?: enrichment.coverUrl,
+            coverUrl = if (primary.contentRating == ContentRating.ADULT) {
+                enrichment.coverUrl ?: primary.coverUrl
+            } else {
+                primary.coverUrl ?: enrichment.coverUrl
+            },
             kind = primary.kind.takeIf { it != SeriesKind.UNKNOWN } ?: enrichment.kind,
             contentRating = maxOf(primary.contentRating, enrichment.contentRating),
             genres = primary.genres + enrichment.genres,
@@ -21,7 +26,7 @@ object MetadataMerger {
             externalIds = primary.externalIds + enrichment.externalIds,
             score = enrichment.score ?: primary.score,
             popularity = maxOf(primary.popularity ?: 0L, enrichment.popularity ?: 0L).takeIf { it > 0L },
-            rank = enrichment.rank ?: primary.rank,
+            rank = if (primary.contentRating == ContentRating.ADULT) null else enrichment.rank ?: primary.rank,
         )
     }
 }

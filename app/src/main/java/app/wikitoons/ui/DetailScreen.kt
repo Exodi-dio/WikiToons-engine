@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.wikitoons.WikiToonsApplication
 import app.wikitoons.core.model.ChapterSelection
+import app.wikitoons.core.model.ContentRating
 import app.wikitoons.core.model.Series
 import kotlinx.coroutines.CancellationException
 
@@ -101,7 +102,7 @@ fun DetailScreen(app: WikiToonsApplication, original: Series, onBack: () -> Unit
                     }
                     InfoPill(series.kind.name, SoftCyan, MutedInk)
                 }
-                series.rank?.let {
+                if (series.contentRating != ContentRating.ADULT) series.rank?.let {
                     Box(modifier = Modifier.padding(top = 8.dp)) {
                         InfoPill("#$it Popular", Ink, Color.White)
                     }

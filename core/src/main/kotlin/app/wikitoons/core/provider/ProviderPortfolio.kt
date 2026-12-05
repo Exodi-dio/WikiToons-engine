@@ -63,6 +63,27 @@ object ProviderPortfolio {
             priority = 85,
         ),
         ProviderDefinition(
+            id = "HENTAI20",
+            displayName = "Hentai20",
+            coverage = setOf(Coverage.ADULT),
+            defaultContentRating = ContentRating.ADULT,
+            priority = 84,
+        ),
+        ProviderDefinition(
+            id = "MANHWA18CC",
+            displayName = "Manhwa18.cc",
+            coverage = setOf(Coverage.ADULT),
+            defaultContentRating = ContentRating.ADULT,
+            priority = 83,
+        ),
+        ProviderDefinition(
+            id = "HENTAIWEBTOON",
+            displayName = "HentaiWebtoon",
+            coverage = setOf(Coverage.ADULT),
+            defaultContentRating = ContentRating.ADULT,
+            priority = 82,
+        ),
+        ProviderDefinition(
             id = "MANHWA18COM",
             displayName = "Manhwa18.com",
             coverage = setOf(Coverage.ADULT),

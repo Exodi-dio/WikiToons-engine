@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.wikitoons.WikiToonsApplication
+import app.wikitoons.core.model.ContentRating
 import app.wikitoons.core.model.Series
 import app.wikitoons.core.model.SeriesKind
 import kotlinx.coroutines.CancellationException
@@ -362,7 +363,7 @@ private fun HomeSeriesCard(series: Series, modifier: Modifier, onClick: () -> Un
     Column(modifier = modifier.clickable(onClick = onClick)) {
         Box {
             Cover(series, Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(18.dp)))
-            series.rank?.let {
+            if (series.contentRating != ContentRating.ADULT) series.rank?.let {
                 Surface(
                     modifier = Modifier.padding(8.dp),
                     shape = RoundedCornerShape(50),
@@ -428,7 +429,7 @@ private fun SearchResultCard(series: Series, checking: Boolean, onClick: () -> U
                 if (checking) {
                     Text("Checking availability…", modifier = Modifier.padding(top = 7.dp), color = Rose, fontSize = 11.sp)
                 } else {
-                    series.rank?.let {
+                    if (series.contentRating != ContentRating.ADULT) series.rank?.let {
                         Text("#$it in popularity", modifier = Modifier.padding(top = 7.dp), color = MutedInk, fontSize = 11.sp)
                     }
                 }

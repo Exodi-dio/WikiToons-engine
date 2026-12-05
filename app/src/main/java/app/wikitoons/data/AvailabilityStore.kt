@@ -8,8 +8,8 @@ class AvailabilityStore(context: Context) {
     private val lifetime = TimeUnit.DAYS.toMillis(3)
 
     init {
-        if (preferences.getInt("version", 0) < 2) {
-            preferences.edit().clear().putInt("version", 2).apply()
+        if (preferences.getInt("version", 0) < 3) {
+            preferences.edit().clear().putInt("version", 3).apply()
         }
     }
 

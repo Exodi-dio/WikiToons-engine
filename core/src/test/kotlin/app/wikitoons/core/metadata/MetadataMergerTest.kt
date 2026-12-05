@@ -28,6 +28,27 @@ class MetadataMergerTest {
     }
 
     @Test
+    fun `adult enrichment uses original artwork and clears rank`() {
+        val primary = Series(
+            id = "adult-one",
+            title = "Adult Title",
+            contentRating = ContentRating.ADULT,
+            coverUrl = "low.jpg",
+            rank = 4,
+        )
+        val enrichment = Series(
+            id = "adult-two",
+            title = "Adult Title",
+            contentRating = ContentRating.ADULT,
+            coverUrl = "original.jpg",
+            rank = 1,
+        )
+        val merged = MetadataMerger.merge(primary, enrichment)
+        assertEquals("original.jpg", merged.coverUrl)
+        assertEquals(null, merged.rank)
+    }
+
+    @Test
     fun `keeps primary identity and enriches fields without averaging ratings`() {
         val mangaDex = Series(
             id = "mangadex:abc",

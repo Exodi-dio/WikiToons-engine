@@ -1,5 +1,6 @@
 package app.wikitoons.core.metadata
 
+import app.wikitoons.core.model.ContentRating
 import app.wikitoons.core.model.Series
 import app.wikitoons.core.provider.DiscoveryProvider
 import kotlinx.coroutines.CancellationException
@@ -8,6 +9,7 @@ import java.util.concurrent.ConcurrentHashMap
 class CatalogEngine(
     private val mangaDex: MetadataProvider,
     private val mangaBaka: MetadataProvider,
+    private val mangaUpdates: MetadataProvider,
     private val aniList: MetadataProvider,
     private val cache: CatalogCache? = null,
 ) {
@@ -32,9 +34,14 @@ class CatalogEngine(
             return cached
         }
         val primary = mangaDex.search(query, includeAdult)
-        val secondary = if (primary.isEmpty()) mangaBaka.search(query, includeAdult) else emptyList()
-        val fallback = if (primary.isEmpty() && secondary.isEmpty()) aniList.search(query, includeAdult) else emptyList()
-        val results = CatalogDeduplicator.deduplicate(primary + secondary + fallback)
+        val secondary = if (primary.isEmpty() || adultOnly) mangaBaka.search(query, includeAdult) else emptyList()
+        val adultResults = if (adultOnly) mangaUpdates.search(query, includeAdult = true) else emptyList()
+        val fallback = if (primary.isEmpty() && secondary.isEmpty() && adultResults.isEmpty()) {
+            aniList.search(query, includeAdult)
+        } else {
+            emptyList()
+        }
+        val results = CatalogDeduplicator.deduplicate(primary + secondary + adultResults + fallback)
             .filter { !adultOnly || it.contentRating == app.wikitoons.core.model.ContentRating.ADULT }
         cache?.saveSearch(cacheKey, results)
         return results
@@ -42,7 +49,7 @@ class CatalogEngine(
 
     suspend fun enrich(series: Series): Series {
         enrichmentCache[series.id]?.let { return it }
-        cache?.enrichment("baka-v1:${series.id}", ENRICHMENT_CACHE_MS)?.let {
+        cache?.enrichment(enrichmentKey(series), ENRICHMENT_CACHE_MS)?.let {
             enrichmentCache[series.id] = it
             return it
         }
@@ -54,9 +61,15 @@ class CatalogEngine(
             else -> null
         }
         val externalId = anilistId ?: malId
-        val metadataKey = namespace?.let { "$it:$externalId" } ?: "title:${series.title}"
+        val metadataKey = (if (series.contentRating == ContentRating.ADULT) "adult:" else "") +
+            (namespace?.let { "$it:$externalId" } ?: "title:${series.title}")
         val enrichment = metadataCache[metadataKey] ?: try {
-            val external = if (namespace != null && externalId != null) {
+            val adultExternal = if (series.contentRating == ContentRating.ADULT) {
+                series.externalId("mangaupdates")?.let { findAdultExternal(it) }
+            } else {
+                null
+            }
+            val external = adultExternal ?: if (namespace != null && externalId != null) {
                 findExternal(namespace, externalId, anilistId)
             } else {
                 null
@@ -70,9 +83,22 @@ class CatalogEngine(
         }
         val result = if (enrichment == null) series else MetadataMerger.merge(series, enrichment)
         enrichmentCache[series.id] = result
-        cache?.saveEnrichment("baka-v1:${series.id}", result)
+        cache?.saveEnrichment(enrichmentKey(series), result)
         return result
     }
+
+    private suspend fun findAdultExternal(externalId: String): Series? {
+        return try {
+            mangaUpdates.find("mangaupdates", externalId)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun enrichmentKey(series: Series): String =
+        (if (series.contentRating == ContentRating.ADULT) "adult-v2:" else "baka-v1:") + series.id
 
     private suspend fun findExternal(namespace: String, externalId: String, anilistId: String?): Series? {
         try {
@@ -93,6 +119,16 @@ class CatalogEngine(
     }
 
     private suspend fun findByTitle(series: Series): Series? {
+        if (series.contentRating == ContentRating.ADULT) {
+            try {
+                mangaUpdates.search(series.title, includeAdult = true)
+                    .firstOrNull { candidate -> CatalogDeduplicator.deduplicate(listOf(series, candidate)).size == 1 }
+                    ?.let { return it }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+            }
+        }
         try {
             mangaBaka.search(series.title, includeAdult = true)
                 .firstOrNull { candidate -> CatalogDeduplicator.deduplicate(listOf(series, candidate)).size == 1 }

@@ -18,6 +18,7 @@ enum class MetadataSource {
     MANGADEX,
     ANILIST,
     MANGABAKA,
+    MANGAUPDATES,
     PROVIDER,
 }
 

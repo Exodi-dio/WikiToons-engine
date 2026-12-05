@@ -111,6 +111,7 @@ private data class BakaSeries(
             add(ExternalId("mangabaka", id.toString()))
             source["anilist"]?.id?.stringValue()?.let { add(ExternalId("anilist", it)) }
             source["my_anime_list"]?.id?.stringValue()?.let { add(ExternalId("myanimelist", it)) }
+            source["manga_updates"]?.id?.stringValue()?.let { add(ExternalId("mangaupdates", it)) }
         }
         return Series(
             id = "mangabaka:$id",
@@ -168,7 +169,7 @@ private data class BakaRank(val current: Int? = null)
 @Serializable
 private data class BakaSourceEntry(val id: JsonElement? = null)
 
-private fun BakaCover.imageUrl(): String? = listOfNotNull(x350, raw).firstNotNullOfOrNull { element ->
+private fun BakaCover.imageUrl(): String? = listOfNotNull(raw, x350).firstNotNullOfOrNull { element ->
     when (element) {
         is JsonPrimitive -> element.contentOrNull
         is JsonObject -> element["x1"]?.stringValue() ?: element["url"]?.stringValue()
