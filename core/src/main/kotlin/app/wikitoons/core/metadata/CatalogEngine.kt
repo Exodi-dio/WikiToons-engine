@@ -7,11 +7,12 @@ import java.util.concurrent.ConcurrentHashMap
 
 class CatalogEngine(
     private val mangaDex: MetadataProvider,
+    private val mangaBaka: MetadataProvider,
     private val aniList: MetadataProvider,
     private val cache: CatalogCache? = null,
 ) {
     private val enrichmentCache = ConcurrentHashMap<String, Series>()
-    private val aniListCache = ConcurrentHashMap<String, Series>()
+    private val metadataCache = ConcurrentHashMap<String, Series>()
 
     suspend fun popular(includeAdult: Boolean): List<Series> {
         cache?.popular(includeAdult, POPULAR_CACHE_MS)?.takeIf { it.isNotEmpty() }?.let { cached ->
@@ -31,8 +32,9 @@ class CatalogEngine(
             return withLockedCovers(cached)
         }
         val primary = mangaDex.search(query, includeAdult)
-        val results = (if (primary.isNotEmpty()) CatalogDeduplicator.deduplicate(primary)
-        else CatalogDeduplicator.deduplicate(aniList.search(query, includeAdult)))
+        val secondary = if (primary.isEmpty()) mangaBaka.search(query, includeAdult) else emptyList()
+        val fallback = if (primary.isEmpty() && secondary.isEmpty()) aniList.search(query, includeAdult) else emptyList()
+        val results = CatalogDeduplicator.deduplicate(primary + secondary + fallback)
             .filter { !adultOnly || it.contentRating == app.wikitoons.core.model.ContentRating.ADULT }
         cache?.saveSearch(cacheKey, results)
         return withLockedCovers(results)
@@ -45,20 +47,29 @@ class CatalogEngine(
     }
 
     private suspend fun withLockedCovers(series: List<Series>): List<Series> {
-        if (cache == null) return series
-        return series.map { item -> cache.cover(item.id)?.let { item.copy(coverUrl = it, coverLocked = true) } ?: item }
+        return series
     }
 
     suspend fun enrich(series: Series): Series {
         enrichmentCache[series.id]?.let { return it }
-        cache?.enrichment(series.id, ENRICHMENT_CACHE_MS)?.let {
+        cache?.enrichment("baka-v1:${series.id}", ENRICHMENT_CACHE_MS)?.let {
             val locked = withLockedCovers(listOf(it)).first()
             enrichmentCache[series.id] = locked
             return locked
         }
-        val anilistId = series.externalId("anilist") ?: return withLockedCovers(listOf(series)).first()
-        val enrichment = aniListCache[anilistId] ?: try {
-            aniList.find("anilist", anilistId)?.also { aniListCache[anilistId] = it }
+        val anilistId = series.externalId("anilist")
+        val malId = series.externalId("myanimelist")
+        val namespace = when {
+            anilistId != null -> "anilist"
+            malId != null -> "myanimelist"
+            else -> return withLockedCovers(listOf(series)).first()
+        }
+        val externalId = anilistId ?: malId!!
+        val metadataKey = "$namespace:$externalId"
+        val enrichment = metadataCache[metadataKey] ?: try {
+            val baka = mangaBaka.find(namespace, externalId)
+            val result = baka ?: if (anilistId != null) aniList.find("anilist", anilistId) else null
+            result?.also { metadataCache[metadataKey] = it }
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
@@ -67,7 +78,7 @@ class CatalogEngine(
         val result = if (enrichment == null) series else MetadataMerger.merge(series, enrichment)
         val locked = withLockedCovers(listOf(result)).first()
         enrichmentCache[series.id] = locked
-        cache?.saveEnrichment(series.id, locked)
+        cache?.saveEnrichment("baka-v1:${series.id}", locked)
         return locked
     }
 

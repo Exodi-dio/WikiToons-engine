@@ -21,6 +21,13 @@ class MetadataMergerTest {
     }
 
     @Test
+    fun `does not replace existing api artwork during enrichment`() {
+        val primary = Series(id = "one", title = "Title", coverUrl = "https://example.test/original.jpg")
+        val enrichment = Series(id = "two", title = "Title", coverUrl = "https://example.test/replacement.jpg")
+        assertEquals("https://example.test/original.jpg", MetadataMerger.merge(primary, enrichment).coverUrl)
+    }
+
+    @Test
     fun `keeps primary identity and enriches fields without averaging ratings`() {
         val mangaDex = Series(
             id = "mangadex:abc",

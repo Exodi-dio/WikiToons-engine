@@ -21,6 +21,7 @@ object MetadataMerger {
             externalIds = primary.externalIds + enrichment.externalIds,
             score = enrichment.score ?: primary.score,
             popularity = maxOf(primary.popularity ?: 0L, enrichment.popularity ?: 0L).takeIf { it > 0L },
+            rank = enrichment.rank ?: primary.rank,
         )
     }
 }

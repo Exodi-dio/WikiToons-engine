@@ -61,7 +61,6 @@ fun DetailScreen(app: WikiToonsApplication, original: Series, onBack: () -> Unit
             series = app.catalog.enrich(series)
             val edition = app.editions.load(series)
             edition.providerErrors.forEach { (provider, reason) -> Log.w("WikiToons", "$provider: $reason") }
-            edition.coverUrl?.let { series = app.catalog.lockCover(series, it) }
             selection = edition.selection
             if (selection != null) {
                 app.availability.restore(series.id)

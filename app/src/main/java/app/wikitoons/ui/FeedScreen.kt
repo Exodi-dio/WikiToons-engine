@@ -180,19 +180,13 @@ fun FeedScreen(app: WikiToonsApplication, onOpen: (Series) -> Unit) {
         feed.chunked(4).forEachIndexed { batchIndex, batch ->
             if (batch.isEmpty()) return@forEachIndexed
             val fullEdition = searching || batchIndex == 0
+            if (!fullEdition) return@forEachIndexed
             val prefetched = batch.map { item ->
                 async {
                     try {
-                        if (fullEdition) {
-                            val edition = app.editions.load(item)
-                            val covered = edition.coverUrl?.let { app.catalog.lockCover(item, it) } ?: item
-                            val hide = edition.selection == null && edition.mappingsFound == 0 && edition.providerErrors.isEmpty()
-                            covered to hide
-                        } else {
-                            val artwork = app.editions.artwork(item)
-                            val covered = artwork?.let { app.catalog.lockCover(item, it) } ?: item
-                            covered to false
-                        }
+                        val edition = app.editions.load(item)
+                        val hide = edition.selection == null && edition.mappingsFound == 0 && edition.providerErrors.isEmpty()
+                        item to hide
                     } catch (error: CancellationException) {
                         throw error
                     } catch (_: Exception) {

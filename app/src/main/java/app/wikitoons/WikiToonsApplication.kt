@@ -4,6 +4,7 @@ import android.app.Application
 import app.wikitoons.core.chapter.EditionCoordinator
 import app.wikitoons.core.metadata.AniListClient
 import app.wikitoons.core.metadata.CatalogEngine
+import app.wikitoons.core.metadata.MangaBakaClient
 import app.wikitoons.core.metadata.MangaDexClient
 import app.wikitoons.core.provider.ProviderGateway
 import app.wikitoons.core.resolve.SeriesResolver
@@ -48,7 +49,7 @@ class WikiToonsApplication : Application() {
         availability = AvailabilityStore(this)
         resolver = SeriesResolver(gateways, cache = cache)
         editions = EditionCoordinator(gateways, resolver, cache = cache)
-        catalog = CatalogEngine(MangaDexClient(httpClient), AniListClient(httpClient), cache)
+        catalog = CatalogEngine(MangaDexClient(httpClient), MangaBakaClient(httpClient), AniListClient(httpClient), cache)
         ParsersUpdater(this, httpClient, applicationScope).start()
     }
 }

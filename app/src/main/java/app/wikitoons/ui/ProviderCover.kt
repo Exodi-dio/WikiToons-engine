@@ -16,7 +16,7 @@ import coil3.compose.AsyncImage
 
 @Composable
 fun ProviderCover(series: Series, modifier: Modifier) {
-    if (series.coverLocked && series.coverUrl != null) {
+    if (series.coverUrl != null) {
         AsyncImage(
             model = series.coverUrl,
             contentDescription = series.title,

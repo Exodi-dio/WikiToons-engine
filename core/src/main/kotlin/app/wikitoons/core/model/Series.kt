@@ -17,6 +17,7 @@ enum class ContentRating {
 enum class MetadataSource {
     MANGADEX,
     ANILIST,
+    MANGABAKA,
     PROVIDER,
 }
 
