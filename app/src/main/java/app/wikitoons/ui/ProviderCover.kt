@@ -2,7 +2,7 @@ package app.wikitoons.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.matchParentSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,7 +32,7 @@ fun ProviderCover(series: Series, modifier: Modifier) {
             AsyncImage(
                 model = model,
                 contentDescription = series.title,
-                modifier = Modifier.matchParentSize(),
+                modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
                 onSuccess = { loaded = true },
                 onError = {
@@ -50,7 +50,7 @@ fun ProviderCover(series: Series, modifier: Modifier) {
 @Composable
 private fun CoverPlaceholder() {
     Box(
-        modifier = Modifier.matchParentSize().background(
+        modifier = Modifier.fillMaxSize().background(
             Brush.linearGradient(listOf(Color(0xFFF4E4EA), Color(0xFFE1F1F4))),
         ),
         contentAlignment = Alignment.Center,
