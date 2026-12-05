@@ -44,6 +44,7 @@ data class Series(
     val alternativeTitles: Set<String> = emptySet(),
     val synopsis: String? = null,
     val coverUrl: String? = null,
+    val coverFallbackUrl: String? = null,
     val coverLocked: Boolean = false,
     val kind: SeriesKind = SeriesKind.UNKNOWN,
     val contentRating: ContentRating = ContentRating.GENERAL,

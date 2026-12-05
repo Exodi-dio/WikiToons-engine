@@ -39,6 +39,7 @@ object CatalogDeduplicator {
         alternativeTitles = (primary.allTitles + duplicate.allTitles) - primary.title,
         synopsis = primary.synopsis ?: duplicate.synopsis,
         coverUrl = primary.coverUrl ?: duplicate.coverUrl,
+        coverFallbackUrl = primary.coverFallbackUrl ?: duplicate.coverFallbackUrl,
         coverLocked = primary.coverLocked || duplicate.coverLocked,
         kind = primary.kind.takeIf { it != SeriesKind.UNKNOWN } ?: duplicate.kind,
         contentRating = maxOf(primary.contentRating, duplicate.contentRating),

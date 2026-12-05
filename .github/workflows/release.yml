@@ -36,9 +36,9 @@ jobs:
           name: ${{ inputs.title }}
           prerelease: true
           body: |
-            Adult provider and metadata prerelease.
+            Adult cover and loading prerelease.
 
-            Adds Hentai20, Manhwa18.cc, and HentaiWebtoon, removes adult rankings, integrates MangaUpdates with original-size covers and Bayesian ratings, and retries previously unavailable adult entries.
+            Adds resilient cover fallbacks, lighter CDN images, and concurrent adult metadata requests to prevent blank artwork and sequential loading delays.
 
             Requires Android 8 or newer. This is a debug-signed test build; chapter reading is not included yet.
           files: WikiToons-${{ inputs.tag }}-debug.apk

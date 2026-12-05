@@ -41,10 +41,12 @@ class MetadataMergerTest {
             title = "Adult Title",
             contentRating = ContentRating.ADULT,
             coverUrl = "original.jpg",
+            coverFallbackUrl = "thumb.jpg",
             rank = 1,
         )
         val merged = MetadataMerger.merge(primary, enrichment)
         assertEquals("original.jpg", merged.coverUrl)
+        assertEquals("thumb.jpg", merged.coverFallbackUrl)
         assertEquals(null, merged.rank)
     }
 

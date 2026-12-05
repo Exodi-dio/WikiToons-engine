@@ -4,6 +4,8 @@ import app.wikitoons.core.model.ContentRating
 import app.wikitoons.core.model.Series
 import app.wikitoons.core.provider.DiscoveryProvider
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import java.util.concurrent.ConcurrentHashMap
 
 class CatalogEngine(
@@ -33,9 +35,18 @@ class CatalogEngine(
         cache?.search(cacheKey, SEARCH_CACHE_MS)?.takeIf { it.isNotEmpty() }?.let { cached ->
             return cached
         }
-        val primary = mangaDex.search(query, includeAdult)
-        val secondary = if (primary.isEmpty() || adultOnly) mangaBaka.search(query, includeAdult) else emptyList()
-        val adultResults = if (adultOnly) mangaUpdates.search(query, includeAdult = true) else emptyList()
+        val (primary, secondary, adultResults) = if (adultOnly) {
+            coroutineScope {
+                val dex = async { safeSearch(mangaDex, query, includeAdult = true) }
+                val baka = async { safeSearch(mangaBaka, query, includeAdult = true) }
+                val updates = async { safeSearch(mangaUpdates, query, includeAdult = true) }
+                Triple(dex.await(), baka.await(), updates.await())
+            }
+        } else {
+            val dex = mangaDex.search(query, includeAdult = false)
+            val baka = if (dex.isEmpty()) mangaBaka.search(query, includeAdult = false) else emptyList()
+            Triple(dex, baka, emptyList())
+        }
         val fallback = if (primary.isEmpty() && secondary.isEmpty() && adultResults.isEmpty()) {
             aniList.search(query, includeAdult)
         } else {
@@ -64,13 +75,16 @@ class CatalogEngine(
         val metadataKey = (if (series.contentRating == ContentRating.ADULT) "adult:" else "") +
             (namespace?.let { "$it:$externalId" } ?: "title:${series.title}")
         val enrichment = metadataCache[metadataKey] ?: try {
-            val adultExternal = if (series.contentRating == ContentRating.ADULT) {
-                series.externalId("mangaupdates")?.let { findAdultExternal(it) }
-            } else {
-                null
-            }
-            val external = adultExternal ?: if (namespace != null && externalId != null) {
-                findExternal(namespace, externalId, anilistId)
+            val external = if (namespace != null && externalId != null) {
+                coroutineScope {
+                    val adult = if (series.contentRating == ContentRating.ADULT) {
+                        series.externalId("mangaupdates")?.let { id -> async { findAdultExternal(id) } }
+                    } else {
+                        null
+                    }
+                    val regular = async { findExternal(namespace, externalId, anilistId) }
+                    adult?.await() ?: regular.await()
+                }
             } else {
                 null
             }
@@ -87,6 +101,16 @@ class CatalogEngine(
         return result
     }
 
+    private suspend fun safeSearch(provider: MetadataProvider, query: String, includeAdult: Boolean): List<Series> {
+        return try {
+            provider.search(query, includeAdult)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     private suspend fun findAdultExternal(externalId: String): Series? {
         return try {
             mangaUpdates.find("mangaupdates", externalId)
@@ -98,7 +122,7 @@ class CatalogEngine(
     }
 
     private fun enrichmentKey(series: Series): String =
-        (if (series.contentRating == ContentRating.ADULT) "adult-v2:" else "baka-v1:") + series.id
+        (if (series.contentRating == ContentRating.ADULT) "adult-v3:" else "baka-v1:") + series.id
 
     private suspend fun findExternal(namespace: String, externalId: String, anilistId: String?): Series? {
         try {
@@ -120,14 +144,17 @@ class CatalogEngine(
 
     private suspend fun findByTitle(series: Series): Series? {
         if (series.contentRating == ContentRating.ADULT) {
-            try {
-                mangaUpdates.search(series.title, includeAdult = true)
-                    .firstOrNull { candidate -> CatalogDeduplicator.deduplicate(listOf(series, candidate)).size == 1 }
-                    ?.let { return it }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
+            val match = coroutineScope {
+                val updates = async { safeSearch(mangaUpdates, series.title, includeAdult = true) }
+                val baka = async { safeSearch(mangaBaka, series.title, includeAdult = true) }
+                val anilist = async { safeSearch(aniList, series.title, includeAdult = true) }
+                val candidates = updates.await() + baka.await() + anilist.await()
+                candidates.firstOrNull { candidate ->
+                    CatalogDeduplicator.deduplicate(listOf(series, candidate)).size == 1
+                }
             }
+            if (match != null) return match
+            return null
         }
         try {
             mangaBaka.search(series.title, includeAdult = true)

@@ -16,6 +16,7 @@ object MetadataMerger {
             } else {
                 primary.coverUrl ?: enrichment.coverUrl
             },
+            coverFallbackUrl = enrichment.coverFallbackUrl ?: primary.coverUrl ?: enrichment.coverUrl,
             kind = primary.kind.takeIf { it != SeriesKind.UNKNOWN } ?: enrichment.kind,
             contentRating = maxOf(primary.contentRating, enrichment.contentRating),
             genres = primary.genres + enrichment.genres,

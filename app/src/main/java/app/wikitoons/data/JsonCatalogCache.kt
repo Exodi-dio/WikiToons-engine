@@ -157,6 +157,7 @@ private fun Series.toJson(): JSONObject = JSONObject()
     .put("alternativeTitles", alternativeTitles.toJsonArray())
     .put("synopsis", synopsis)
     .put("coverUrl", coverUrl)
+    .put("coverFallbackUrl", coverFallbackUrl)
     .put("coverLocked", coverLocked)
     .put("kind", kind.name)
     .put("contentRating", contentRating.name)
@@ -178,6 +179,7 @@ private fun JSONObject.toSeries(): Series = Series(
     alternativeTitles = optJSONArray("alternativeTitles").toStringSet(),
     synopsis = stringOrNull("synopsis"),
     coverUrl = stringOrNull("coverUrl"),
+    coverFallbackUrl = stringOrNull("coverFallbackUrl"),
     coverLocked = optBoolean("coverLocked"),
     kind = optString("kind", SeriesKind.UNKNOWN.name).toEnum(SeriesKind.UNKNOWN),
     contentRating = optString("contentRating", ContentRating.GENERAL.name).toEnum(ContentRating.GENERAL),

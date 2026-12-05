@@ -119,6 +119,7 @@ private data class BakaSeries(
             alternativeTitles = (titles.map { it.title } + listOfNotNull(title, native_title, romanized_title)).toSet() - displayTitle,
             synopsis = description?.let(SynopsisCleaner::clean)?.takeIf { it.isNotBlank() },
             coverUrl = cover?.imageUrl(),
+            coverFallbackUrl = cover?.fallbackImageUrl(),
             kind = when (type?.lowercase()) {
                 "manhwa" -> SeriesKind.MANHWA
                 "manhua" -> SeriesKind.MANHUA
@@ -169,10 +170,18 @@ private data class BakaRank(val current: Int? = null)
 @Serializable
 private data class BakaSourceEntry(val id: JsonElement? = null)
 
-private fun BakaCover.imageUrl(): String? = listOfNotNull(raw, x350).firstNotNullOfOrNull { element ->
+private fun BakaCover.imageUrl(): String? = listOfNotNull(x350, raw).firstNotNullOfOrNull { element ->
     when (element) {
         is JsonPrimitive -> element.contentOrNull
         is JsonObject -> element["x1"]?.stringValue() ?: element["url"]?.stringValue()
+        else -> null
+    }
+}
+
+private fun BakaCover.fallbackImageUrl(): String? = raw?.let { element ->
+    when (element) {
+        is JsonPrimitive -> element.contentOrNull
+        is JsonObject -> element["url"]?.stringValue()
         else -> null
     }
 }

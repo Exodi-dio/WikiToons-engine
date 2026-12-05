@@ -111,6 +111,7 @@ private data class MangaUpdatesSeries(
             alternativeTitles = associated.orEmpty().mapNotNullTo(HashSet()) { it.title },
             synopsis = description?.let(SynopsisCleaner::clean)?.takeIf { it.isNotBlank() },
             coverUrl = image?.url?.original,
+            coverFallbackUrl = image?.url?.thumb,
             kind = when (type?.lowercase()) {
                 "manhwa" -> SeriesKind.MANHWA
                 "manhua" -> SeriesKind.MANHUA
@@ -133,7 +134,10 @@ private data class MangaUpdatesSeries(
 private data class MangaUpdatesImage(val url: MangaUpdatesImageUrl)
 
 @Serializable
-private data class MangaUpdatesImageUrl(val original: String? = null)
+private data class MangaUpdatesImageUrl(
+    val original: String? = null,
+    val thumb: String? = null,
+)
 
 @Serializable
 private data class MangaUpdatesGenre(val genre: String? = null)
