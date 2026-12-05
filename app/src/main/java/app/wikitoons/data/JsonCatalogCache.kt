@@ -32,16 +32,6 @@ class JsonCatalogCache(context: Context) : CatalogCache, MappingCache, EditionCa
     override suspend fun savePopular(adult: Boolean, series: List<Series>) =
         writeSeriesList(File(root, if (adult) "popular_adult.json" else "popular.json"), series)
 
-    override suspend fun cover(seriesId: String): String? = withContext(Dispatchers.IO) {
-        val file = File(root, "covers/${seriesId.hash()}.json")
-        if (!file.isFile) return@withContext null
-        runCatching { JSONObject(file.readText()).getString("url") }.getOrNull()
-    }
-
-    override suspend fun saveCover(seriesId: String, coverUrl: String) = withContext(Dispatchers.IO) {
-        File(root, "covers/${seriesId.hash()}.json").writeJson(JSONObject().put("url", coverUrl))
-    }
-
     override suspend fun search(query: String, maxAgeMs: Long): List<Series>? =
         readSeriesList(File(root, "search/${query.hash()}.json"), maxAgeMs)
 

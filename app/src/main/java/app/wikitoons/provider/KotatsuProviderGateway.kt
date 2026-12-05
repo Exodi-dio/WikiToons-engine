@@ -21,12 +21,17 @@ class KotatsuProviderGateway(
     private val parser: MangaParser
         get() = parserProvider(providerId)
 
-    override suspend fun search(title: String): List<ProviderSeries> {
+    override suspend fun search(title: String, includeAdult: Boolean): List<ProviderSeries> {
         val activeParser = parser
+        val contentRatings = if (includeAdult && providerId == "TOONILY") {
+            setOf(org.koitharu.kotatsu.parsers.model.ContentRating.ADULT)
+        } else {
+            emptySet()
+        }
         return activeParser.getList(
             offset = 0,
             order = SortOrder.RELEVANCE,
-            filter = MangaListFilter(query = title),
+            filter = MangaListFilter(query = title, contentRating = contentRatings),
         ).map { manga ->
             ProviderSeries(
                 providerId = providerId,

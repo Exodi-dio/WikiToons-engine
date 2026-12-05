@@ -4,6 +4,7 @@ import app.wikitoons.core.match.MatchAssessment
 import app.wikitoons.core.match.MatchDecision
 import app.wikitoons.core.match.SeriesMatcher
 import app.wikitoons.core.match.TitleNormalizer
+import app.wikitoons.core.model.ContentRating
 import app.wikitoons.core.model.MappingStatus
 import app.wikitoons.core.model.ProviderMapping
 import app.wikitoons.core.model.Series
@@ -68,7 +69,9 @@ class SeriesResolver(
             .take(2)
         try {
             for (query in queries) {
-                val matches = withTimeoutOrNull(PROVIDER_SEARCH_TIMEOUT_MS) { gateway.search(query) }
+                val matches = withTimeoutOrNull(PROVIDER_SEARCH_TIMEOUT_MS) {
+                    gateway.search(query, includeAdult = series.contentRating == ContentRating.ADULT)
+                }
                     ?: throw IOException("Provider search timed out")
                 assessments += matches.map { matcher.assess(series, it) }
                 if (assessments.any { it.decision == MatchDecision.AUTOMATIC }) break

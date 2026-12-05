@@ -1,6 +1,7 @@
 package app.wikitoons.core.resolve
 
 import app.wikitoons.core.model.Chapter
+import app.wikitoons.core.model.ContentRating
 import app.wikitoons.core.model.ExternalId
 import app.wikitoons.core.model.ProviderMapping
 import app.wikitoons.core.model.ProviderSeries
@@ -28,6 +29,19 @@ class SeriesResolverTest {
         assertEquals(setOf("TOONILY"), result.failedProviders)
     }
 
+    @Test
+    fun `adult flag reaches the provider gateway`() = runTest {
+        val gateway = FakeGateway("TOONILY", candidate("TOONILY"))
+        val series = Series(
+            id = "adult-one",
+            title = "Title",
+            contentRating = ContentRating.ADULT,
+            externalIds = setOf(ExternalId("anilist", "1")),
+        )
+        SeriesResolver(listOf(gateway)).resolve(series)
+        org.junit.Assert.assertEquals(true, gateway.includeAdult)
+    }
+
     private fun candidate(provider: String) = ProviderSeries(
         providerId = provider,
         providerSeriesId = "provider-one",
@@ -42,7 +56,10 @@ private class FakeGateway(
     private val result: ProviderSeries? = null,
     private val failure: Boolean = false,
 ) : ProviderGateway {
-    override suspend fun search(title: String): List<ProviderSeries> {
+    var includeAdult: Boolean? = null
+
+    override suspend fun search(title: String, includeAdult: Boolean): List<ProviderSeries> {
+        this.includeAdult = includeAdult
         if (failure) error("offline")
         return listOfNotNull(result)
     }

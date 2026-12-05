@@ -35,28 +35,22 @@ class EditionCoordinator(
     private val locks = ConcurrentHashMap<String, Mutex>()
 
     suspend fun load(series: Series): EditionResult = locks.getOrPut(series.id) { Mutex() }.withLock {
-        cache?.readEdition(series.id, EDITION_CACHE_MS)?.let { return@withLock it }
+        cache?.readEdition("pipeline-v2:${series.id}", EDITION_CACHE_MS)?.let { return@withLock it }
 
         val cachedMappings = resolver.cachedMappings(series)
         if (cachedMappings.isNotEmpty()) {
             val cached = loadFromMappings(series, cachedMappings)
             if (cached.selection != null) {
-                cache?.writeEdition(series.id, cached)
+                cache?.writeEdition("pipeline-v2:${series.id}", cached)
                 return@withLock cached
             }
         }
 
         val result = loadStreaming(series, forceRefresh = cachedMappings.isNotEmpty())
         if (result.selection != null || (result.mappingsFound == 0 && result.providerErrors.isEmpty())) {
-            cache?.writeEdition(series.id, result)
+            cache?.writeEdition("pipeline-v2:${series.id}", result)
         }
         result
-    }
-
-    suspend fun artwork(series: Series): String? = locks.getOrPut(series.id) { Mutex() }.withLock {
-        val resolution = resolver.resolve(series)
-        resolution.mappings.sortedByDescending { ProviderPortfolio.get(it.providerId)?.priority ?: 0 }
-            .firstNotNullOfOrNull { it.coverUrl }
     }
 
     private suspend fun loadStreaming(series: Series, forceRefresh: Boolean): EditionResult = coroutineScope {

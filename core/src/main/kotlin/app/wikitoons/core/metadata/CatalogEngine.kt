@@ -16,12 +16,12 @@ class CatalogEngine(
 
     suspend fun popular(includeAdult: Boolean): List<Series> {
         cache?.popular(includeAdult, POPULAR_CACHE_MS)?.takeIf { it.isNotEmpty() }?.let { cached ->
-            return withLockedCovers(cached)
+            return cached
         }
         val results = CatalogDeduplicator.deduplicate((mangaDex as? DiscoveryProvider)?.popular(includeAdult).orEmpty())
             .mapIndexed { index, series -> series.copy(rank = index + 1) }
         cache?.savePopular(includeAdult, results)
-        return withLockedCovers(results)
+        return results
     }
 
     fun deduplicate(series: List<Series>): List<Series> = CatalogDeduplicator.deduplicate(series)
@@ -29,7 +29,7 @@ class CatalogEngine(
     suspend fun search(query: String, includeAdult: Boolean, adultOnly: Boolean = false): List<Series> {
         val cacheKey = "$adultOnly:${query.trim().lowercase()}"
         cache?.search(cacheKey, SEARCH_CACHE_MS)?.takeIf { it.isNotEmpty() }?.let { cached ->
-            return withLockedCovers(cached)
+            return cached
         }
         val primary = mangaDex.search(query, includeAdult)
         val secondary = if (primary.isEmpty()) mangaBaka.search(query, includeAdult) else emptyList()
@@ -37,38 +37,31 @@ class CatalogEngine(
         val results = CatalogDeduplicator.deduplicate(primary + secondary + fallback)
             .filter { !adultOnly || it.contentRating == app.wikitoons.core.model.ContentRating.ADULT }
         cache?.saveSearch(cacheKey, results)
-        return withLockedCovers(results)
-    }
-
-    suspend fun lockCover(series: Series, coverUrl: String): Series {
-        if (series.coverLocked) return series
-        cache?.saveCover(series.id, coverUrl)
-        return series.copy(coverUrl = coverUrl, coverLocked = true).also { enrichmentCache[series.id] = it }
-    }
-
-    private suspend fun withLockedCovers(series: List<Series>): List<Series> {
-        return series
+        return results
     }
 
     suspend fun enrich(series: Series): Series {
         enrichmentCache[series.id]?.let { return it }
         cache?.enrichment("baka-v1:${series.id}", ENRICHMENT_CACHE_MS)?.let {
-            val locked = withLockedCovers(listOf(it)).first()
-            enrichmentCache[series.id] = locked
-            return locked
+            enrichmentCache[series.id] = it
+            return it
         }
         val anilistId = series.externalId("anilist")
         val malId = series.externalId("myanimelist")
         val namespace = when {
             anilistId != null -> "anilist"
             malId != null -> "myanimelist"
-            else -> return withLockedCovers(listOf(series)).first()
+            else -> null
         }
-        val externalId = anilistId ?: malId!!
-        val metadataKey = "$namespace:$externalId"
+        val externalId = anilistId ?: malId
+        val metadataKey = namespace?.let { "$it:$externalId" } ?: "title:${series.title}"
         val enrichment = metadataCache[metadataKey] ?: try {
-            val baka = mangaBaka.find(namespace, externalId)
-            val result = baka ?: if (anilistId != null) aniList.find("anilist", anilistId) else null
+            val external = if (namespace != null && externalId != null) {
+                findExternal(namespace, externalId, anilistId)
+            } else {
+                null
+            }
+            val result = external ?: findByTitle(series)
             result?.also { metadataCache[metadataKey] = it }
         } catch (error: CancellationException) {
             throw error
@@ -76,10 +69,46 @@ class CatalogEngine(
             null
         }
         val result = if (enrichment == null) series else MetadataMerger.merge(series, enrichment)
-        val locked = withLockedCovers(listOf(result)).first()
-        enrichmentCache[series.id] = locked
-        cache?.saveEnrichment("baka-v1:${series.id}", locked)
-        return locked
+        enrichmentCache[series.id] = result
+        cache?.saveEnrichment("baka-v1:${series.id}", result)
+        return result
+    }
+
+    private suspend fun findExternal(namespace: String, externalId: String, anilistId: String?): Series? {
+        try {
+            mangaBaka.find(namespace, externalId)?.let { return it }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+        }
+        if (anilistId != null) {
+            try {
+                return aniList.find("anilist", anilistId)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+            }
+        }
+        return null
+    }
+
+    private suspend fun findByTitle(series: Series): Series? {
+        try {
+            mangaBaka.search(series.title, includeAdult = true)
+                .firstOrNull { candidate -> CatalogDeduplicator.deduplicate(listOf(series, candidate)).size == 1 }
+                ?.let { return it }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+        }
+        return try {
+            aniList.search(series.title, includeAdult = true)
+                .firstOrNull { candidate -> CatalogDeduplicator.deduplicate(listOf(series, candidate)).size == 1 }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private companion object {

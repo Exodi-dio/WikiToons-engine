@@ -11,7 +11,7 @@ interface DiscoveryProvider {
 interface ProviderGateway {
     val providerId: String
 
-    suspend fun search(title: String): List<ProviderSeries>
+    suspend fun search(title: String, includeAdult: Boolean = false): List<ProviderSeries>
 
     suspend fun chapters(mapping: ProviderMapping): List<Chapter>
 }

@@ -36,7 +36,7 @@ private class FakeGateway(
     override val providerId: String,
     private val count: Int,
 ) : ProviderGateway {
-    override suspend fun search(title: String): List<ProviderSeries> = listOf(
+    override suspend fun search(title: String, includeAdult: Boolean): List<ProviderSeries> = listOf(
         ProviderSeries(
             providerId = providerId,
             providerSeriesId = "$providerId-one",

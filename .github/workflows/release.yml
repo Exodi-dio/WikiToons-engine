@@ -36,9 +36,9 @@ jobs:
           name: ${{ inputs.title }}
           prerelease: true
           body: |
-            Search and chapter pipeline prerelease.
+            Adult catalog and engine cleanup prerelease.
 
-            Renders search results immediately, removes redundant metadata requests, resolves providers independently, returns the first healthy edition, and avoids caching transient failures.
+            Extends metadata harmonization to adult titles, fixes Toonily adult filtering, restores false-negative entries, and reduces background enrichment work.
 
             Requires Android 8 or newer. This is a debug-signed test build; chapter reading is not included yet.
           files: WikiToons-${{ inputs.tag }}-debug.apk

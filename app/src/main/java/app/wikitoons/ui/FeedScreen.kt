@@ -163,7 +163,7 @@ fun FeedScreen(app: WikiToonsApplication, onOpen: (Series) -> Unit) {
     }
 
     LaunchedEffect(feed.map { it.id }) {
-        val batch = feed.take(12)
+        val batch = feed.take(8)
         val enriched = batch.map { item -> async { app.catalog.enrich(item) } }.awaitAll()
         val updated = withContext(Dispatchers.Default) {
             app.catalog.deduplicate(feed.map { current ->
@@ -177,7 +177,7 @@ fun FeedScreen(app: WikiToonsApplication, onOpen: (Series) -> Unit) {
     }
 
     LaunchedEffect(feed.map { it.id }) {
-        feed.chunked(4).forEachIndexed { batchIndex, batch ->
+        feed.take(if (searching) 8 else 4).chunked(4).forEachIndexed { batchIndex, batch ->
             if (batch.isEmpty()) return@forEachIndexed
             val fullEdition = searching || batchIndex == 0
             if (!fullEdition) return@forEachIndexed
@@ -201,6 +201,7 @@ fun FeedScreen(app: WikiToonsApplication, onOpen: (Series) -> Unit) {
             }
             availabilityPending = availabilityPending - batch.mapTo(HashSet()) { it.id }
         }
+        availabilityPending = emptySet()
     }
 
     val visible = feed.filter { filter.kind == null || it.kind == filter.kind }
