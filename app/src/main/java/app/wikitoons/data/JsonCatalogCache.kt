@@ -1,7 +1,11 @@
 package app.wikitoons.data
 
 import android.content.Context
+import app.wikitoons.core.chapter.EditionCache
+import app.wikitoons.core.chapter.EditionResult
 import app.wikitoons.core.metadata.CatalogCache
+import app.wikitoons.core.model.Chapter
+import app.wikitoons.core.model.ChapterSelection
 import app.wikitoons.core.model.ContentRating
 import app.wikitoons.core.model.ExternalId
 import app.wikitoons.core.model.MappingStatus
@@ -17,13 +21,26 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
+import java.time.Instant
 
-class JsonCatalogCache(context: Context) : CatalogCache, MappingCache {
+class JsonCatalogCache(context: Context) : CatalogCache, MappingCache, EditionCache {
     private val root = File(context.filesDir, "catalog_cache")
 
-    override suspend fun popular(maxAgeMs: Long): List<Series>? = readSeriesList(File(root, "popular.json"), maxAgeMs)
+    override suspend fun popular(adult: Boolean, maxAgeMs: Long): List<Series>? =
+        readSeriesList(File(root, if (adult) "popular_adult.json" else "popular.json"), maxAgeMs)
 
-    override suspend fun savePopular(series: List<Series>) = writeSeriesList(File(root, "popular.json"), series)
+    override suspend fun savePopular(adult: Boolean, series: List<Series>) =
+        writeSeriesList(File(root, if (adult) "popular_adult.json" else "popular.json"), series)
+
+    override suspend fun cover(seriesId: String): String? = withContext(Dispatchers.IO) {
+        val file = File(root, "covers/${seriesId.hash()}.json")
+        if (!file.isFile) return@withContext null
+        runCatching { JSONObject(file.readText()).getString("url") }.getOrNull()
+    }
+
+    override suspend fun saveCover(seriesId: String, coverUrl: String) = withContext(Dispatchers.IO) {
+        File(root, "covers/${seriesId.hash()}.json").writeJson(JSONObject().put("url", coverUrl))
+    }
 
     override suspend fun search(query: String, maxAgeMs: Long): List<Series>? =
         readSeriesList(File(root, "search/${query.hash()}.json"), maxAgeMs)
@@ -52,6 +69,7 @@ class JsonCatalogCache(context: Context) : CatalogCache, MappingCache {
                     providerSeriesId = item.getString("providerSeriesId"),
                     providerPath = item.optString("providerPath"),
                     publicUrl = item.optString("publicUrl"),
+                    coverUrl = item.stringOrNull("coverUrl"),
                     confidence = item.getDouble("confidence").toFloat(),
                     status = MappingStatus.valueOf(item.getString("status")),
                 )
@@ -68,10 +86,51 @@ class JsonCatalogCache(context: Context) : CatalogCache, MappingCache {
                 .put("providerSeriesId", mapping.providerSeriesId)
                 .put("providerPath", mapping.providerPath)
                 .put("publicUrl", mapping.publicUrl)
+                .put("coverUrl", mapping.coverUrl)
                 .put("confidence", mapping.confidence.toDouble())
                 .put("status", mapping.status.name))
         }
         File(root, "mappings/${seriesId.hash()}.json").writeJson(JSONObject().put("items", items))
+    }
+
+    override suspend fun readEdition(seriesId: String, maxAgeMs: Long): EditionResult? = withContext(Dispatchers.IO) {
+        val file = File(root, "editions/${seriesId.hash()}.json")
+        val json = file.readFresh(maxAgeMs) ?: return@withContext null
+        runCatching {
+            val selection = json.optJSONObject("selection")?.let { selected ->
+                ChapterSelection(
+                    providerId = selected.getString("providerId"),
+                    chapters = selected.getJSONArray("chapters").toList { it.toChapter() },
+                    fellBack = selected.optBoolean("fellBack"),
+                )
+            }
+            EditionResult(
+                selection = selection,
+                providerErrors = json.optJSONObject("errors")?.toStringMap().orEmpty(),
+                mappingsFound = json.optInt("mappingsFound"),
+                coverUrl = json.stringOrNull("coverUrl"),
+            )
+        }.getOrNull()
+    }
+
+    override suspend fun writeEdition(seriesId: String, edition: EditionResult) = withContext(Dispatchers.IO) {
+        val selection = edition.selection?.let { selected ->
+            JSONObject()
+                .put("providerId", selected.providerId)
+                .put("fellBack", selected.fellBack)
+                .put("chapters", JSONArray().also { chapters ->
+                    selected.chapters.forEach { chapters.put(it.toJson()) }
+                })
+        }
+        File(root, "editions/${seriesId.hash()}.json").writeJson(
+            JSONObject()
+                .put("selection", selection)
+                .put("mappingsFound", edition.mappingsFound)
+                .put("coverUrl", edition.coverUrl)
+                .put("errors", JSONObject().also { errors ->
+                    edition.providerErrors.forEach { (provider, error) -> errors.put(provider, error) }
+                }),
+        )
     }
 
     private suspend fun readSeriesList(file: File, maxAgeMs: Long): List<Series>? = withContext(Dispatchers.IO) {
@@ -108,10 +167,13 @@ private fun Series.toJson(): JSONObject = JSONObject()
     .put("alternativeTitles", alternativeTitles.toJsonArray())
     .put("synopsis", synopsis)
     .put("coverUrl", coverUrl)
+    .put("coverLocked", coverLocked)
     .put("kind", kind.name)
     .put("contentRating", contentRating.name)
     .put("genres", genres.toJsonArray())
     .put("authors", authors.toJsonArray())
+    .put("artists", artists.toJsonArray())
+    .put("status", status)
     .put("year", year)
     .put("externalIds", JSONArray().also { ids ->
         externalIds.forEach { ids.put(JSONObject().put("namespace", it.namespace).put("value", it.value)) }
@@ -126,10 +188,13 @@ private fun JSONObject.toSeries(): Series = Series(
     alternativeTitles = optJSONArray("alternativeTitles").toStringSet(),
     synopsis = stringOrNull("synopsis"),
     coverUrl = stringOrNull("coverUrl"),
+    coverLocked = optBoolean("coverLocked"),
     kind = optString("kind", SeriesKind.UNKNOWN.name).toEnum(SeriesKind.UNKNOWN),
     contentRating = optString("contentRating", ContentRating.GENERAL.name).toEnum(ContentRating.GENERAL),
     genres = optJSONArray("genres").toStringSet(),
     authors = optJSONArray("authors").toStringSet(),
+    artists = optJSONArray("artists").toStringSet(),
+    status = stringOrNull("status"),
     year = if (has("year")) optInt("year") else null,
     externalIds = (optJSONArray("externalIds") ?: JSONArray()).toList {
         ExternalId(it.getString("namespace"), it.getString("value"))
@@ -140,6 +205,27 @@ private fun JSONObject.toSeries(): Series = Series(
     popularity = if (has("popularity")) optLong("popularity") else null,
     rank = if (has("rank")) optInt("rank") else null,
 )
+
+private fun Chapter.toJson(): JSONObject = JSONObject()
+    .put("id", id)
+    .put("title", title)
+    .put("number", number?.toPlainString())
+    .put("volume", volume)
+    .put("publishedAt", publishedAt?.toEpochMilli())
+    .put("url", url)
+
+private fun JSONObject.toChapter(): Chapter = Chapter(
+    id = getString("id"),
+    title = getString("title"),
+    number = stringOrNull("number")?.toBigDecimalOrNull(),
+    volume = if (has("volume")) optInt("volume") else null,
+    publishedAt = if (has("publishedAt")) Instant.ofEpochMilli(getLong("publishedAt")) else null,
+    url = getString("url"),
+)
+
+private fun JSONObject.toStringMap(): Map<String, String> = buildMap {
+    keys().forEach { key -> put(key, getString(key)) }
+}
 
 private fun JSONObject.stringOrNull(name: String): String? = if (has(name) && !isNull(name)) getString(name) else null
 

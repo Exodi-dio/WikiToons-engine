@@ -35,6 +35,7 @@ class KotatsuProviderGateway(
                 alternativeTitles = manga.altTitles,
                 authors = manga.authors,
                 kind = activeParser.source.contentType.toSeriesKind(),
+                coverUrl = manga.largeCoverUrl ?: manga.coverUrl,
                 url = manga.publicUrl,
                 path = manga.url,
             )

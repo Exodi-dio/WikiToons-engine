@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.wikitoons.WikiToonsApplication
 import app.wikitoons.core.model.ChapterSelection
-import app.wikitoons.core.model.MetadataSource
 import app.wikitoons.core.model.Series
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
@@ -63,8 +62,14 @@ fun DetailScreen(app: WikiToonsApplication, original: Series, onBack: () -> Unit
             series = app.catalog.enrich(series)
             val edition = app.editions.load(series)
             edition.providerErrors.forEach { (provider, reason) -> Log.w("WikiToons", "$provider: $reason") }
+            edition.coverUrl?.let { series = app.catalog.lockCover(series, it) }
             selection = edition.selection
-            if (selection == null) error = "No chapters are available yet"
+            if (selection != null) {
+                app.availability.restore(series.id)
+            } else {
+                if (edition.mappingsFound == 0 && edition.providerErrors.isEmpty()) app.availability.hide(series.id)
+                error = "No chapters are available yet"
+            }
         } catch (error: CancellationException) {
             throw error
         } catch (failure: Exception) {
@@ -94,24 +99,33 @@ fun DetailScreen(app: WikiToonsApplication, original: Series, onBack: () -> Unit
             )
             Column(modifier = Modifier.padding(start = 16.dp).weight(1f)) {
                 Text(series.title, color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Text(
-                    buildString {
-                        append(series.kind.name)
-                        series.year?.let { append(" · $it") }
-                    },
-                    modifier = Modifier.padding(top = 8.dp),
-                    color = MutedInk,
-                    fontSize = 13.sp,
-                )
-                Row(modifier = Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(modifier = Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     series.score?.let { score ->
-                        val source = if (score.source == MetadataSource.ANILIST) "AniList" else "MangaDex"
-                        InfoPill("★ ${"%.1f".format(score.tenPoint)}", SoftRose, Rose)
-                        InfoPill(source, SoftCyan, Ink)
+                        Text("★ ${"%.1f".format(score.tenPoint)}", color = Rose, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
+                    InfoPill(series.kind.name, SoftCyan, MutedInk)
                 }
                 series.rank?.let {
-                    Text("#$it in popularity", modifier = Modifier.padding(top = 10.dp), color = Rose, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("#$it in popularity", modifier = Modifier.padding(top = 8.dp), color = MutedInk, fontSize = 12.sp)
+                }
+                val creators = series.artists.ifEmpty { series.authors }
+                if (creators.isNotEmpty()) {
+                    Text(
+                        creators.take(2).joinToString(" · "),
+                        modifier = Modifier.padding(top = 8.dp),
+                        color = MutedInk,
+                        fontSize = 12.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (series.status != null || series.year != null) {
+                    Text(
+                        listOfNotNull(series.status, series.year?.toString()).joinToString(" · "),
+                        modifier = Modifier.padding(top = 6.dp),
+                        color = MutedInk,
+                        fontSize = 12.sp,
+                    )
                 }
             }
         }
@@ -200,7 +214,7 @@ fun DetailScreen(app: WikiToonsApplication, original: Series, onBack: () -> Unit
 @Composable
 private fun InfoPill(text: String, background: Color, foreground: Color) {
     Surface(shape = RoundedCornerShape(50), color = background) {
-        Text(text, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp), color = foreground, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp), color = foreground, fontSize = 11.sp, fontWeight = FontWeight.Medium)
     }
 }
 

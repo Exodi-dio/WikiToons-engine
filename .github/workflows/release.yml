@@ -36,9 +36,9 @@ jobs:
           name: ${{ inputs.title }}
           prerelease: true
           body: |
-            Catalog polish prerelease.
+            Consistency and speed prerelease.
 
-            Improves feed responsiveness, batches metadata enrichment, refreshes the visual design, adds kind filters and dedicated search-result cards, and paginates long chapter lists.
+            Locks provider covers, caches selected editions, prefetches visible titles, uses the fullest healthy chapter list, adds an 18+ catalog mode, and hides confidently unavailable entries.
 
             Requires Android 8 or newer. This is a debug-signed test build; chapter reading is not included yet.
           files: WikiToons-${{ inputs.tag }}-debug.apk

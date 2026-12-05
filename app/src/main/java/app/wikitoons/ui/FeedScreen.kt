@@ -73,6 +73,8 @@ fun FeedScreen(app: WikiToonsApplication, onOpen: (Series) -> Unit) {
     var searching by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf(KindFilter.ALL) }
     var message by remember { mutableStateOf<String?>(null) }
+    val preferences = remember { app.getSharedPreferences("reader", 0) }
+    var adultMode by remember { mutableStateOf(preferences.getBoolean("adult_mode", false)) }
 
     fun load(search: Boolean) {
         if (search && query.isBlank()) return
@@ -81,8 +83,8 @@ fun FeedScreen(app: WikiToonsApplication, onOpen: (Series) -> Unit) {
         message = null
         scope.launch {
             try {
-                feed = if (search) app.catalog.search(query.trim(), includeAdult = true)
-                else app.catalog.popular(includeAdult = false)
+                feed = (if (search) app.catalog.search(query.trim(), includeAdult = adultMode, adultOnly = adultMode)
+                else app.catalog.popular(includeAdult = adultMode)).filterNot { app.availability.isHidden(it.id) }
                 searching = search
                 filter = KindFilter.ALL
             } catch (error: CancellationException) {
@@ -95,9 +97,14 @@ fun FeedScreen(app: WikiToonsApplication, onOpen: (Series) -> Unit) {
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(adultMode) {
+        preferences.edit().putBoolean("adult_mode", adultMode).apply()
+        query = ""
+        searching = false
+        filter = KindFilter.ALL
+        busy = true
         try {
-            feed = app.catalog.popular(includeAdult = false)
+            feed = app.catalog.popular(includeAdult = adultMode).filterNot { app.availability.isHidden(it.id) }
         } catch (error: Exception) {
             message = error.message ?: "Could not load the catalog"
         } finally {
@@ -111,7 +118,8 @@ fun FeedScreen(app: WikiToonsApplication, onOpen: (Series) -> Unit) {
             query.trim().length >= 2 -> {
                 busy = true
                 try {
-                    feed = app.catalog.search(query.trim(), includeAdult = true)
+                    feed = app.catalog.search(query.trim(), includeAdult = adultMode, adultOnly = adultMode)
+                        .filterNot { app.availability.isHidden(it.id) }
                     searching = true
                     filter = KindFilter.ALL
                     message = null
@@ -124,7 +132,7 @@ fun FeedScreen(app: WikiToonsApplication, onOpen: (Series) -> Unit) {
                 }
             }
             query.isBlank() && searching -> {
-                feed = app.catalog.popular(includeAdult = false)
+                feed = app.catalog.popular(includeAdult = adultMode).filterNot { app.availability.isHidden(it.id) }
                 searching = false
                 filter = KindFilter.ALL
             }
@@ -134,10 +142,36 @@ fun FeedScreen(app: WikiToonsApplication, onOpen: (Series) -> Unit) {
     LaunchedEffect(feed.map { it.id }) {
         val batch = feed.take(12)
         val enriched = batch.map { item -> async { app.catalog.enrich(item) } }.awaitAll()
-        feed = withContext(Dispatchers.Default) {
+        val updated = withContext(Dispatchers.Default) {
             app.catalog.deduplicate(feed.map { current ->
                 enriched.firstOrNull { it.id == current.id } ?: current
             })
+        }
+        feed = updated.map { candidate ->
+            val locked = feed.firstOrNull { it.id == candidate.id && it.coverLocked }
+            if (locked == null) candidate else candidate.copy(coverUrl = locked.coverUrl, coverLocked = true)
+        }
+    }
+
+    LaunchedEffect(feed.map { it.id }) {
+        val prefetched = feed.take(4).map { item ->
+            async {
+                try {
+                    val edition = app.editions.load(item)
+                    val covered = edition.coverUrl?.let { app.catalog.lockCover(item, it) } ?: item
+                    val hide = edition.selection == null && edition.mappingsFound == 0 && edition.providerErrors.isEmpty()
+                    covered to hide
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    item to false
+                }
+            }
+        }.awaitAll()
+        prefetched.filter { it.second }.forEach { app.availability.hide(it.first.id) }
+        feed = feed.mapNotNull { current ->
+            if (prefetched.any { it.first.id == current.id && it.second }) return@mapNotNull null
+            prefetched.firstOrNull { it.first.id == current.id }?.first ?: current
         }
     }
 
@@ -148,9 +182,25 @@ fun FeedScreen(app: WikiToonsApplication, onOpen: (Series) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            Column(modifier = Modifier.padding(top = 20.dp)) {
-                Text("WikiToons", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Ink)
-                Text("Find something worth reading.", color = MutedInk, fontSize = 14.sp)
+            Row(modifier = Modifier.padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("WikiToons", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(if (adultMode) "The 18+ catalog" else "Find something worth reading.", color = MutedInk, fontSize = 14.sp)
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (adultMode) Ink else Color.White,
+                    border = if (adultMode) null else androidx.compose.foundation.BorderStroke(1.dp, Rose),
+                    modifier = Modifier.clickable { adultMode = !adultMode },
+                ) {
+                    Text(
+                        "18+",
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        color = if (adultMode) Color.White else Rose,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                    )
+                }
             }
         }
         item {
@@ -158,7 +208,7 @@ fun FeedScreen(app: WikiToonsApplication, onOpen: (Series) -> Unit) {
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Title, genre or keyword", color = MutedInk) },
+                placeholder = { Text(if (adultMode) "Search adult titles" else "Title, genre or keyword", color = MutedInk) },
                 leadingIcon = { Text("⌕", fontSize = 25.sp, color = MutedInk) },
                 trailingIcon = {
                     when {

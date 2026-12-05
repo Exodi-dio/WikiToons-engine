@@ -12,7 +12,7 @@ class ChapterCoordinator {
 
         val largest = usable.maxOf { it.chapters.size }
         val preferred = usable.firstOrNull { it.providerId == preferredProviderId }
-        val selected = if (preferred != null && preferred.chapters.size >= largest * 0.9) {
+        val selected = if (preferred != null && preferred.chapters.size >= largest) {
             preferred
         } else {
             usable.maxWithOrNull(

@@ -7,6 +7,7 @@ import app.wikitoons.core.metadata.CatalogEngine
 import app.wikitoons.core.metadata.MangaDexClient
 import app.wikitoons.core.provider.ProviderGateway
 import app.wikitoons.core.resolve.SeriesResolver
+import app.wikitoons.data.AvailabilityStore
 import app.wikitoons.data.JsonCatalogCache
 import app.wikitoons.provider.AppCookieJar
 import app.wikitoons.provider.KotatsuProviders
@@ -29,6 +30,8 @@ class WikiToonsApplication : Application() {
         private set
     lateinit var gateways: List<ProviderGateway>
         private set
+    lateinit var availability: AvailabilityStore
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -42,8 +45,9 @@ class WikiToonsApplication : Application() {
         headersInterceptor.context = loaderContext
         gateways = KotatsuProviders(loaderContext).gateways()
         val cache = JsonCatalogCache(this)
+        availability = AvailabilityStore(this)
         resolver = SeriesResolver(gateways, cache = cache)
-        editions = EditionCoordinator(gateways, resolver)
+        editions = EditionCoordinator(gateways, resolver, cache = cache)
         catalog = CatalogEngine(MangaDexClient(httpClient), AniListClient(httpClient), cache)
         ParsersUpdater(this, httpClient, applicationScope).start()
     }

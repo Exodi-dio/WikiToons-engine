@@ -11,6 +11,8 @@ import app.wikitoons.core.provider.ProviderPortfolio
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 
 data class ResolutionResult(
     val mappings: List<ProviderMapping>,
@@ -41,7 +43,9 @@ class SeriesResolver(
         val results = gateways.map { gateway ->
             async {
                 try {
-                    SearchOutcome(gateway.search(series.title).map { matcher.assess(series, it) })
+                    val matches = withTimeoutOrNull(PROVIDER_SEARCH_TIMEOUT_MS) { gateway.search(series.title) }
+                        ?: throw IOException("Provider search timed out")
+                    SearchOutcome(matches.map { matcher.assess(series, it) })
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
@@ -68,6 +72,7 @@ class SeriesResolver(
                     providerSeriesId = best.candidate.providerSeriesId,
                     providerPath = best.candidate.path,
                     publicUrl = best.candidate.url,
+                    coverUrl = best.candidate.coverUrl,
                     confidence = best.confidence,
                     status = MappingStatus.AUTOMATIC,
                 )
@@ -83,5 +88,6 @@ class SeriesResolver(
 
     private companion object {
         const val MAPPING_CACHE_MS = 7 * 24 * 60 * 60 * 1000L
+        const val PROVIDER_SEARCH_TIMEOUT_MS = 6_000L
     }
 }

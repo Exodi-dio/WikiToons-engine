@@ -32,6 +32,8 @@ class MangaDexClient(
             .addQueryParameter("title", query)
             .addQueryParameter("limit", "20")
             .addQueryParameter("includes[]", "cover_art")
+            .addQueryParameter("includes[]", "author")
+            .addQueryParameter("includes[]", "artist")
             .addQueryParameter("order[relevance]", "desc")
             .apply {
                 listOf("ko", "zh", "zh-hk").forEach { addQueryParameter("originalLanguage[]", it) }
@@ -53,14 +55,12 @@ class MangaDexClient(
         val url = "$baseUrl/manga".toHttpUrl().newBuilder()
             .addQueryParameter("limit", "24")
             .addQueryParameter("includes[]", "cover_art")
+            .addQueryParameter("includes[]", "author")
+            .addQueryParameter("includes[]", "artist")
             .addQueryParameter("order[followedCount]", "desc")
             .apply {
                 listOf("ko", "zh", "zh-hk").forEach { addQueryParameter("originalLanguage[]", it) }
-                val ratings = if (includeAdult) {
-                    listOf("safe", "suggestive", "erotica", "pornographic")
-                } else {
-                    listOf("safe", "suggestive", "erotica")
-                }
+                val ratings = if (includeAdult) listOf("pornographic") else listOf("safe", "suggestive", "erotica")
                 ratings.forEach { addQueryParameter("contentRating[]", it) }
             }
             .build()
@@ -72,6 +72,8 @@ class MangaDexClient(
         if (!externalNamespace.equals("mangadex", ignoreCase = true)) return null
         val url = "$baseUrl/manga/$externalId".toHttpUrl().newBuilder()
             .addQueryParameter("includes[]", "cover_art")
+            .addQueryParameter("includes[]", "author")
+            .addQueryParameter("includes[]", "artist")
             .build()
         val response: MangaDexSingleResponse = get(url.toString())
         return response.data.toSeries()
@@ -169,6 +171,9 @@ private data class MangaDexManga(
                 else -> ContentRating.GENERAL
             },
             genres = attributes.tags.mapNotNullTo(HashSet()) { it.attributes.name["en"] },
+            authors = relationships.filter { it.type == "author" }.mapNotNullTo(HashSet()) { it.attributes?.name },
+            artists = relationships.filter { it.type == "artist" }.mapNotNullTo(HashSet()) { it.attributes?.name },
+            status = attributes.status?.replace('_', ' ')?.replaceFirstChar { it.uppercase() },
             year = attributes.year,
             externalIds = ids,
         )
@@ -181,6 +186,7 @@ private data class MangaDexManga(
         val description: Map<String, String> = emptyMap(),
         val originalLanguage: String? = null,
         val contentRating: String? = null,
+        val status: String? = null,
         val year: Int? = null,
         val tags: List<Tag> = emptyList(),
         val links: Map<String, String> = emptyMap(),
@@ -193,7 +199,10 @@ private data class MangaDexManga(
     )
 
     @Serializable
-    data class CoverAttributes(val fileName: String? = null)
+    data class CoverAttributes(
+        val fileName: String? = null,
+        val name: String? = null,
+    )
 }
 
 @Serializable

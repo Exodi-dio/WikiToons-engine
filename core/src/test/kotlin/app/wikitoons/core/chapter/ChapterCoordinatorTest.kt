@@ -13,8 +13,8 @@ class ChapterCoordinatorTest {
     private val coordinator = ChapterCoordinator()
 
     @Test
-    fun `keeps preferred source when coverage is close`() {
-        val preferred = provider("ASURASCANS", 9)
+    fun `keeps preferred source when coverage is equal`() {
+        val preferred = provider("ASURASCANS", 10)
         val alternative = provider("FLAMECOMICS", 10)
         val selected = coordinator.select("ASURASCANS", listOf(preferred, alternative))!!
         assertEquals("ASURASCANS", selected.providerId)

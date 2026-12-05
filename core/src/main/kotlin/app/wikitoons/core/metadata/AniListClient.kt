@@ -80,6 +80,7 @@ private const val MEDIA_FIELDS = """
     popularity
     genres
     startDate { year }
+    status
     isAdult
 """
 
@@ -131,6 +132,7 @@ private data class AniListMedia(
     val popularity: Long? = null,
     val genres: List<String> = emptyList(),
     val startDate: StartDate = StartDate(),
+    val status: String? = null,
     val isAdult: Boolean = false,
 ) {
     fun toSeries(): Series {
@@ -150,6 +152,7 @@ private data class AniListMedia(
             },
             contentRating = if (isAdult) ContentRating.ADULT else ContentRating.GENERAL,
             genres = genres.toSet(),
+            status = status?.replace('_', ' ')?.lowercase()?.replaceFirstChar { it.uppercase() },
             year = startDate.year,
             externalIds = setOf(ExternalId("anilist", id.toString())),
             score = averageScore?.let { Score(MetadataSource.ANILIST, it, 100) },
