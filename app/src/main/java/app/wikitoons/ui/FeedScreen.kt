@@ -203,9 +203,7 @@ fun FeedScreen(app: WikiToonsApplication, onOpen: (Series) -> Unit) {
         }
     }
 
-    val visible = feed.filter {
-        (filter.kind == null || it.kind == filter.kind) && (!searching || it.id !in availabilityPending)
-    }
+    val visible = feed.filter { filter.kind == null || it.kind == filter.kind }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(Canvas).padding(horizontal = 18.dp),
@@ -303,7 +301,7 @@ fun FeedScreen(app: WikiToonsApplication, onOpen: (Series) -> Unit) {
         }
         if (searching) {
             items(visible, key = { it.id }) { series ->
-                SearchResultCard(series) { onOpen(series) }
+                SearchResultCard(series, checking = series.id in availabilityPending) { onOpen(series) }
             }
         } else {
             items(visible.chunked(2)) { row ->
@@ -396,7 +394,7 @@ private fun HomeSeriesCard(series: Series, modifier: Modifier, onClick: () -> Un
 }
 
 @Composable
-private fun SearchResultCard(series: Series, onClick: () -> Unit) {
+private fun SearchResultCard(series: Series, checking: Boolean, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
@@ -426,8 +424,12 @@ private fun SearchResultCard(series: Series, onClick: () -> Unit) {
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                series.rank?.let {
-                    Text("#$it in popularity", modifier = Modifier.padding(top = 7.dp), color = MutedInk, fontSize = 11.sp)
+                if (checking) {
+                    Text("Checking availability…", modifier = Modifier.padding(top = 7.dp), color = Rose, fontSize = 11.sp)
+                } else {
+                    series.rank?.let {
+                        Text("#$it in popularity", modifier = Modifier.padding(top = 7.dp), color = MutedInk, fontSize = 11.sp)
+                    }
                 }
             }
         }

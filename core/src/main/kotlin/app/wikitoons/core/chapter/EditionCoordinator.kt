@@ -2,13 +2,17 @@ package app.wikitoons.core.chapter
 
 import app.wikitoons.core.model.ChapterSelection
 import app.wikitoons.core.model.ProviderChapters
+import app.wikitoons.core.model.ProviderMapping
 import app.wikitoons.core.model.Series
 import app.wikitoons.core.provider.ProviderGateway
 import app.wikitoons.core.provider.ProviderPortfolio
+import app.wikitoons.core.resolve.ResolutionResult
 import app.wikitoons.core.resolve.SeriesResolver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -32,10 +36,20 @@ class EditionCoordinator(
 
     suspend fun load(series: Series): EditionResult = locks.getOrPut(series.id) { Mutex() }.withLock {
         cache?.readEdition(series.id, EDITION_CACHE_MS)?.let { return@withLock it }
-        val cached = loadOnce(series, forceRefresh = false)
-        val result = if (cached.selection != null || cached.mappingsFound == 0) cached
-        else loadOnce(series, forceRefresh = true)
-        cache?.writeEdition(series.id, result)
+
+        val cachedMappings = resolver.cachedMappings(series)
+        if (cachedMappings.isNotEmpty()) {
+            val cached = loadFromMappings(series, cachedMappings)
+            if (cached.selection != null) {
+                cache?.writeEdition(series.id, cached)
+                return@withLock cached
+            }
+        }
+
+        val result = loadStreaming(series, forceRefresh = cachedMappings.isNotEmpty())
+        if (result.selection != null || (result.mappingsFound == 0 && result.providerErrors.isEmpty())) {
+            cache?.writeEdition(series.id, result)
+        }
         result
     }
 
@@ -45,59 +59,105 @@ class EditionCoordinator(
             .firstNotNullOfOrNull { it.coverUrl }
     }
 
-    private suspend fun loadOnce(series: Series, forceRefresh: Boolean): EditionResult = coroutineScope {
-        val resolution = resolver.resolve(series, forceRefresh)
-        val outcomes = resolution.mappings.map { mapping ->
+    private suspend fun loadStreaming(series: Series, forceRefresh: Boolean): EditionResult = coroutineScope {
+        val channel = Channel<StreamOutcome>(Channel.UNLIMITED)
+        val jobs = gateways.map { gateway ->
+            launch {
+                val resolution = resolver.resolveWith(series, gateway, forceRefresh)
+                val chapters = resolution.mappings.map { mapping -> async { loadChapters(gateway, mapping) } }
+                    .map { it.await() }
+                channel.send(StreamOutcome(resolution, chapters))
+            }
+        }
+        val outcomes = mutableListOf<StreamOutcome>()
+        var foundReadableEdition = false
+        try {
+            while (outcomes.size < jobs.size) {
+                val next = if (foundReadableEdition) {
+                    withTimeoutOrNull(FIRST_SUCCESS_GRACE_MS) { channel.receive() }
+                } else {
+                    channel.receive()
+                } ?: break
+                outcomes += next
+                if (buildResult(outcomes).selection != null) foundReadableEdition = true
+            }
+        } finally {
+            jobs.forEach { it.cancel() }
+        }
+        buildResult(outcomes)
+    }
+
+    private suspend fun loadFromMappings(series: Series, mappings: List<ProviderMapping>): EditionResult = coroutineScope {
+        val outcomes = mappings.map { mapping ->
             async {
                 val gateway = gateways.firstOrNull { it.providerId == mapping.providerId }
-                if (gateway == null) return@async ChapterOutcome()
-                try {
-                    val chapterList = withTimeoutOrNull(CHAPTER_TIMEOUT_MS) { gateway.chapters(mapping) }
-                    if (chapterList == null) {
-                        ChapterOutcome(providerId = mapping.providerId, error = "Chapter request timed out")
-                    } else {
-                        ChapterOutcome(
-                            chapters = ProviderChapters(
-                                providerId = mapping.providerId,
-                                chapters = chapterList,
-                                checkedAt = Instant.now(),
-                            ),
-                        )
-                    }
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    ChapterOutcome(
-                        providerId = mapping.providerId,
-                        error = error.message?.lineSequence()?.first()?.take(180) ?: "Chapter request failed",
-                    )
-                }
+                    ?: return@async ChapterOutcome(providerId = mapping.providerId, error = "Provider is unavailable")
+                loadChapters(gateway, mapping)
             }
         }.map { it.await() }
-
-        val errors = resolution.providerErrors + outcomes.mapNotNull { outcome ->
-            outcome.providerId?.let { it to outcome.error.orEmpty() }
-        }.toMap()
-        val preferred = resolution.mappings.maxByOrNull {
-            ProviderPortfolio.get(it.providerId)?.priority ?: 0
-        }?.providerId
-        val selection = chapters.select(preferred, outcomes.mapNotNull { it.chapters })
-        EditionResult(
-            selection = selection,
-            providerErrors = errors,
-            mappingsFound = resolution.mappings.size,
-            coverUrl = resolution.mappings.firstOrNull { it.providerId == selection?.providerId }?.coverUrl,
+        buildResult(
+            listOf(
+                StreamOutcome(
+                    resolution = ResolutionResult(mappings, emptyList(), emptySet()),
+                    chapters = outcomes,
+                ),
+            ),
         )
     }
 
-    private companion object {
-        const val EDITION_CACHE_MS = 30 * 60 * 1000L
-        const val CHAPTER_TIMEOUT_MS = 8_000L
+    private suspend fun loadChapters(gateway: ProviderGateway, mapping: ProviderMapping): ChapterOutcome {
+        return try {
+            val chapterList = withTimeoutOrNull(CHAPTER_TIMEOUT_MS) { gateway.chapters(mapping) }
+            if (chapterList == null) {
+                ChapterOutcome(providerId = mapping.providerId, error = "Chapter request timed out")
+            } else {
+                ChapterOutcome(
+                    chapters = ProviderChapters(
+                        providerId = mapping.providerId,
+                        chapters = chapterList,
+                        checkedAt = Instant.now(),
+                    ),
+                )
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            ChapterOutcome(
+                providerId = mapping.providerId,
+                error = error.message?.lineSequence()?.first()?.take(180) ?: "Chapter request failed",
+            )
+        }
     }
+
+    private fun buildResult(outcomes: List<StreamOutcome>): EditionResult {
+        val mappings = outcomes.flatMap { it.resolution.mappings }
+        val chapterOutcomes = outcomes.flatMap { it.chapters }
+        val errors = outcomes.flatMap { it.resolution.providerErrors.entries }.associate { it.key to it.value } +
+            chapterOutcomes.mapNotNull { outcome -> outcome.providerId?.let { it to outcome.error.orEmpty() } }.toMap()
+        val preferred = mappings.maxByOrNull { ProviderPortfolio.get(it.providerId)?.priority ?: 0 }?.providerId
+        val selection = chapters.select(preferred, chapterOutcomes.mapNotNull { it.chapters })
+        return EditionResult(
+            selection = selection,
+            providerErrors = errors,
+            mappingsFound = mappings.size,
+            coverUrl = mappings.firstOrNull { it.providerId == selection?.providerId }?.coverUrl,
+        )
+    }
+
+    private data class StreamOutcome(
+        val resolution: ResolutionResult,
+        val chapters: List<ChapterOutcome>,
+    )
 
     private data class ChapterOutcome(
         val chapters: ProviderChapters? = null,
         val providerId: String? = null,
         val error: String? = null,
     )
+
+    private companion object {
+        const val EDITION_CACHE_MS = 30 * 60 * 1000L
+        const val CHAPTER_TIMEOUT_MS = 20_000L
+        const val FIRST_SUCCESS_GRACE_MS = 300L
+    }
 }

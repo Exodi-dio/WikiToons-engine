@@ -48,7 +48,7 @@ class MangaDexClient(
             }
             .build()
         val response: MangaDexListResponse = get(url.toString())
-        return withStatistics(response.data.mapNotNull { it.toSeries() })
+        return response.data.mapNotNull { it.toSeries() }
     }
 
     override suspend fun popular(includeAdult: Boolean): List<Series> {

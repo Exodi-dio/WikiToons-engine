@@ -36,9 +36,9 @@ jobs:
           name: ${{ inputs.title }}
           prerelease: true
           body: |
-            Metadata harmonization prerelease.
+            Search and chapter pipeline prerelease.
 
-            Moves covers back to metadata APIs, adds MangaBaka enrichment and CDN artwork, retains AniList fallback, and removes all provider-cover resolution traffic.
+            Renders search results immediately, removes redundant metadata requests, resolves providers independently, returns the first healthy edition, and avoids caching transient failures.
 
             Requires Android 8 or newer. This is a debug-signed test build; chapter reading is not included yet.
           files: WikiToons-${{ inputs.tag }}-debug.apk
